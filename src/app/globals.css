@@ -2,8 +2,8 @@
   box-sizing: border-box;
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
-  --display: var(--font-unbounded), system-ui, sans-serif;
-  --body: var(--font-onest), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --display: "Unbounded", system-ui, sans-serif;
+  --body: "Onest", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --bg: #e3eadb;
   --surface: #f6f8f0;
   --ink: #1b2a1f;
@@ -90,7 +90,7 @@ main {
 }
 
 .mark {
-  font: 400 clamp(56px, 19vw, 92px) / 0.9 var(--font-dela), var(--font-unbounded), system-ui, sans-serif;
+  font: 400 clamp(56px, 19vw, 92px) / 0.9 "Dela Gothic One", "Unbounded", system-ui, sans-serif;
   color: #fff;
   letter-spacing: -0.02em;
   white-space: nowrap;

@@ -1,28 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Onest, Unbounded, Dela_Gothic_One } from "next/font/google";
 import AppRuntime from "@/components/AppRuntime";
 import "./globals.css";
-
-const onest = Onest({
-  subsets: ["latin", "cyrillic"],
-  weight: ["400", "500", "600"],
-  variable: "--font-onest",
-  display: "swap",
-});
-
-const unbounded = Unbounded({
-  subsets: ["latin", "cyrillic"],
-  weight: ["500", "700"],
-  variable: "--font-unbounded",
-  display: "swap",
-});
-
-const delaGothicOne = Dela_Gothic_One({
-  subsets: ["latin", "cyrillic"],
-  weight: "400",
-  variable: "--font-dela",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "Like+",
@@ -62,10 +40,19 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="ru"
-      className={`${onest.variable} ${unbounded.variable} ${delaGothicOne.variable}`}
-    >
+    <html lang="ru">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@500;700&family=Dela+Gothic+One&display=swap"
+        />
+      </head>
       <body>
         <AppRuntime />
         {children}
