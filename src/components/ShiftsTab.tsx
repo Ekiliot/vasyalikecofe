@@ -417,11 +417,14 @@ export default function ShiftsTab() {
           <div className="add">
             <input
               type="text"
-              inputMode="decimal"
+              inputMode="numeric"
+              maxLength={5}
               placeholder="Касса, лей"
               aria-label="Сумма кассы"
               value={kassaInput}
-              onChange={(e) => setKassaInput(e.target.value)}
+              onChange={(e) =>
+                setKassaInput(e.target.value.replace(/\D/g, "").slice(0, 5))
+              }
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
