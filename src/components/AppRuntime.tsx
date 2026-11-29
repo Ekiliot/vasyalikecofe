@@ -31,8 +31,8 @@ export default function AppRuntime() {
       e.preventDefault();
     };
 
-    const preventMultiTouch = (e: TouchEvent) => {
-      if (e.touches.length > 1) {
+    const preventPinch = (e: TouchEvent) => {
+      if (e.touches.length > 1 && e.cancelable) {
         e.preventDefault();
       }
     };
@@ -43,35 +43,17 @@ export default function AppRuntime() {
       }
     };
 
-    let lastTouchEnd = 0;
-    const preventDoubleTap = (e: TouchEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "BUTTON")) {
-        return;
-      }
-      const now = Date.now();
-      if (now - lastTouchEnd <= 300) {
-        e.preventDefault();
-      }
-      lastTouchEnd = now;
-    };
-
-    const opts = { passive: false, capture: true } as const;
-    window.addEventListener("gesturestart", preventGesture, opts);
-    window.addEventListener("gesturechange", preventGesture, opts);
-    window.addEventListener("gestureend", preventGesture, opts);
-    document.addEventListener("touchstart", preventMultiTouch, opts);
-    document.addEventListener("touchmove", preventMultiTouch, opts);
-    document.addEventListener("touchend", preventDoubleTap, { passive: false });
+    document.addEventListener("gesturestart", preventGesture, { passive: false });
+    document.addEventListener("gesturechange", preventGesture, { passive: false });
+    document.addEventListener("gestureend", preventGesture, { passive: false });
+    document.addEventListener("touchmove", preventPinch, { passive: false });
     window.addEventListener("wheel", preventWheelZoom, { passive: false });
 
     return () => {
-      window.removeEventListener("gesturestart", preventGesture, true);
-      window.removeEventListener("gesturechange", preventGesture, true);
-      window.removeEventListener("gestureend", preventGesture, true);
-      document.removeEventListener("touchstart", preventMultiTouch, true);
-      document.removeEventListener("touchmove", preventMultiTouch, true);
-      document.removeEventListener("touchend", preventDoubleTap);
+      document.removeEventListener("gesturestart", preventGesture);
+      document.removeEventListener("gesturechange", preventGesture);
+      document.removeEventListener("gestureend", preventGesture);
+      document.removeEventListener("touchmove", preventPinch);
       window.removeEventListener("wheel", preventWheelZoom);
     };
   }, []);

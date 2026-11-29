@@ -39,9 +39,8 @@
 html {
   background: var(--bg);
   scroll-padding-top: env(safe-area-inset-top, 0px);
-  touch-action: pan-y;
+  touch-action: manipulation;
   -webkit-text-size-adjust: 100%;
-  overflow-x: hidden;
 }
 
 *,
@@ -55,9 +54,7 @@ body {
   background: var(--bg);
   color: var(--ink);
   font: 16px/1.45 var(--body);
-  touch-action: pan-y;
-  overscroll-behavior: none;
-  overflow-x: hidden;
+  touch-action: manipulation;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
