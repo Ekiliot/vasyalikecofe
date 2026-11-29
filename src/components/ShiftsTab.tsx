@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import LocationPicker from "./LocationPicker";
+import LocationPicker, { GeminiSparkle } from "./LocationPicker";
 import { useI18n } from "@/lib/i18n";
 import { buzz, money, ymd } from "@/lib/utils";
 
@@ -10,6 +10,8 @@ interface DayData {
   p: number;
   t?: "n" | "s";
   loc?: string;
+  autoLoc?: boolean;
+  autoRole?: boolean;
   k: number[];
 }
 
@@ -19,6 +21,8 @@ interface ShiftsState {
   rs: number;
   tax: number;
   taxOn: boolean;
+  lastLoc?: string;
+  lastRole?: "n" | "s";
   days: Record<string, DayData>;
 }
 
@@ -73,6 +77,8 @@ export default function ShiftsTab() {
           rs: raw.rs ?? 700,
           tax: raw.tax ?? 1600,
           taxOn: !!raw.taxOn,
+          lastLoc: typeof raw.lastLoc === "string" ? raw.lastLoc : undefined,
+          lastRole: raw.lastRole === "s" || raw.lastRole === "n" ? raw.lastRole : undefined,
           days: raw.days,
         };
         setState(loaded);
@@ -104,19 +110,36 @@ export default function ShiftsTab() {
   const rateD = (d: DayData): number =>
     d.w ? (d.t === "s" ? state.rs : state.rn) : 0;
 
-  const updateDay = (key: string, updater: (d: DayData) => DayData | null) => {
+  const applyShiftDefaults = (d: DayData, prev: ShiftsState): DayData => {
+    const next: DayData = { ...d, w: true };
+    if (!next.loc && prev.lastLoc) {
+      next.loc = prev.lastLoc;
+      next.autoLoc = true;
+    }
+    if (!next.t && prev.lastRole) {
+      next.t = prev.lastRole;
+      next.autoRole = true;
+    }
+    return next;
+  };
+
+  const updateDay = (
+    key: string,
+    updater: (d: DayData, prev: ShiftsState) => DayData | null,
+    meta?: Partial<Pick<ShiftsState, "lastLoc" | "lastRole">>
+  ) => {
     setState((prev) => {
       const existing = prev.days[key]
         ? { ...prev.days[key], k: [...prev.days[key].k] }
         : { w: false, p: 2, k: [] };
-      const next = updater(existing);
+      const next = updater(existing, prev);
       const nextDays = { ...prev.days };
       if (next === null) {
         delete nextDays[key];
       } else {
         nextDays[key] = next;
       }
-      return { ...prev, days: nextDays };
+      return { ...prev, ...meta, days: nextDays };
     });
   };
 
@@ -135,7 +158,10 @@ export default function ShiftsTab() {
     buzz();
     const v = parseFloat(kassaInput.replace(",", "."));
     if (!(v > 0) || !sel) return;
-    updateDay(sel, (d) => ({ ...d, w: true, k: [...d.k, v] }));
+    updateDay(sel, (d, prev) => {
+      const base = d.w ? d : applyShiftDefaults(d, prev);
+      return { ...base, w: true, k: [...base.k, v] };
+    });
     setKassaInput("");
   };
 
@@ -374,7 +400,9 @@ export default function ShiftsTab() {
               aria-pressed={selectedDay.w}
               onClick={() => {
                 buzz();
-                updateDay(sel, (d) => ({ ...d, w: !d.w }));
+                updateDay(sel, (d, prev) =>
+                  d.w ? { ...d, w: false } : applyShiftDefaults(d, prev)
+                );
               }}
             >
               {selectedDay.w ? t.shifts.onShift : t.shifts.dayOff}
@@ -441,36 +469,64 @@ export default function ShiftsTab() {
                   <span className="lbl-inline">{t.shifts.spotLabel}</span>
                   <LocationPicker
                     value={selectedDay.loc}
+                    autoFilled={Boolean(selectedDay.autoLoc && selectedDay.loc)}
                     onChange={(loc) =>
-                      updateDay(sel, (d) => ({
-                        ...d,
-                        loc,
-                      }))
+                      updateDay(
+                        sel,
+                        (d) => ({
+                          ...d,
+                          loc,
+                          autoLoc: false,
+                        }),
+                        loc ? { lastLoc: loc } : undefined
+                      )
                     }
                   />
                 </div>
 
                 <div className="seg">
                   <button
-                    className="chip"
+                    className={`chip chip-role${
+                      selectedDay.autoRole && selectedDay.t !== "s"
+                        ? " auto-glow"
+                        : ""
+                    }`}
                     type="button"
                     aria-pressed={selectedDay.t !== "s"}
                     onClick={() => {
                       buzz();
-                      updateDay(sel, (d) => ({ ...d, t: "n" }));
+                      updateDay(
+                        sel,
+                        (d) => ({ ...d, t: "n", autoRole: false }),
+                        { lastRole: "n" }
+                      );
                     }}
                   >
+                    {selectedDay.autoRole && selectedDay.t !== "s" && (
+                      <GeminiSparkle />
+                    )}
                     {t.shifts.regularBtn}
                   </button>
                   <button
-                    className="chip"
+                    className={`chip chip-role${
+                      selectedDay.autoRole && selectedDay.t === "s"
+                        ? " auto-glow"
+                        : ""
+                    }`}
                     type="button"
                     aria-pressed={selectedDay.t === "s"}
                     onClick={() => {
                       buzz();
-                      updateDay(sel, (d) => ({ ...d, t: "s" }));
+                      updateDay(
+                        sel,
+                        (d) => ({ ...d, t: "s", autoRole: false }),
+                        { lastRole: "s" }
+                      );
                     }}
                   >
+                    {selectedDay.autoRole && selectedDay.t === "s" && (
+                      <GeminiSparkle />
+                    )}
                     {t.shifts.seniorBtn}
                   </button>
                 </div>
