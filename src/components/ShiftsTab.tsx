@@ -317,7 +317,7 @@ export default function ShiftsTab() {
             {t.shifts.deductTax}
           </button>
 
-          <div className="set">
+          <div className="set set-sep">
             <label htmlFor="rn">{t.shifts.regularShift}</label>
             <div className="f">
               <input
@@ -327,7 +327,7 @@ export default function ShiftsTab() {
                 value={inputs.rn}
                 onChange={(e) => handleSettingChange("rn", e.target.value)}
               />
-              <span style={{ width: 30 }}>{cur}</span>
+              <span className="unit-cur">{cur}</span>
             </div>
 
             <label htmlFor="rs">{t.shifts.seniorShift}</label>
@@ -339,7 +339,7 @@ export default function ShiftsTab() {
                 value={inputs.rs}
                 onChange={(e) => handleSettingChange("rs", e.target.value)}
               />
-              <span style={{ width: 30 }}>{cur}</span>
+              <span className="unit-cur">{cur}</span>
             </div>
 
             <label htmlFor="pct">{t.shifts.pctLabel}</label>
@@ -351,7 +351,7 @@ export default function ShiftsTab() {
                 value={inputs.pct}
                 onChange={(e) => handleSettingChange("pct", e.target.value)}
               />
-              <span style={{ width: 30 }}>%</span>
+              <span className="unit-cur">%</span>
             </div>
 
             <label htmlFor="tax">{t.shifts.taxLabel}</label>
@@ -363,7 +363,7 @@ export default function ShiftsTab() {
                 value={inputs.tax}
                 onChange={(e) => handleSettingChange("tax", e.target.value)}
               />
-              <span style={{ width: 30 }}>{cur}</span>
+              <span className="unit-cur">{cur}</span>
             </div>
           </div>
         </details>
