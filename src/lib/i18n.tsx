@@ -124,6 +124,7 @@ export interface Dict {
     title: string;
     from: string;
     to: string;
+    date: string;
     swapAria: string;
     itemPlaceholder: string;
     qtyPlaceholder: string;
@@ -314,6 +315,7 @@ const RU: Dict = {
     title: "Перемещение",
     from: "Откуда",
     to: "Куда",
+    date: "Дата",
     swapAria: "Поменять местами",
     itemPlaceholder: "Позиция (напр. Молоко)",
     qtyPlaceholder: "Кол-во",
@@ -498,6 +500,7 @@ const RO: Dict = {
     title: "Transfer",
     from: "De la",
     to: "Către",
+    date: "Data",
     swapAria: "Inversează punctele",
     itemPlaceholder: "Poziție (ex. Lapte)",
     qtyPlaceholder: "Cant.",

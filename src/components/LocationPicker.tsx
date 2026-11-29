@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import WheelColumn, { WheelOption } from "./WheelColumn";
 import { LOCATIONS } from "@/data/locations";
 import { useI18n } from "@/lib/i18n";
 import { buzz } from "@/lib/utils";
@@ -14,15 +15,9 @@ interface LocationPickerProps {
   autoFilled?: boolean;
 }
 
-const ITEM_HEIGHT = 44;
-
 export function GeminiSparkle() {
   return (
-    <svg
-      className="sparkle"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    >
+    <svg className="sparkle" viewBox="0 0 24 24" aria-hidden="true">
       <path d="M12 2C12.8 7.5 16.5 11.2 22 12C16.5 12.8 12.8 16.5 12 22C11.2 16.5 7.5 12.8 2 12C7.5 11.2 11.2 7.5 12 2Z" />
     </svg>
   );
@@ -40,19 +35,23 @@ export default function LocationPicker({
   const [mounted, setMounted] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState<string>(value || "");
-  const wheelRef = useRef<HTMLDivElement>(null);
-  const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastIdxRef = useRef<number>(-1);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  const items = useMemo(() => {
+  const options = useMemo<WheelOption[]>(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return ["", ...LOCATIONS];
-    return LOCATIONS.filter((loc) => loc.toLowerCase().includes(q));
-  }, [query]);
+    if (!q) {
+      return [
+        { value: "", label: t.picker.none },
+        ...LOCATIONS.map((loc) => ({ value: loc, label: loc })),
+      ];
+    }
+    return LOCATIONS.filter((loc) => loc.toLowerCase().includes(q)).map(
+      (loc) => ({ value: loc, label: loc })
+    );
+  }, [query, t.picker.none]);
 
   useEffect(() => {
     if (!open) return;
@@ -65,57 +64,11 @@ export default function LocationPicker({
 
   useEffect(() => {
     if (!open) return;
-    const targetVal = value || "";
-    const idx = items.indexOf(targetVal);
-    const nextIdx = idx >= 0 ? idx : 0;
-    setActive(items[nextIdx] ?? "");
-    lastIdxRef.current = nextIdx;
-    requestAnimationFrame(() => {
-      if (wheelRef.current) {
-        wheelRef.current.scrollTop = nextIdx * ITEM_HEIGHT;
-      }
-    });
-  }, [open, value, items]);
-
-  const handleScroll = () => {
-    const el = wheelRef.current;
-    if (!el || items.length === 0) return;
-    const idx = Math.max(
-      0,
-      Math.min(items.length - 1, Math.round(el.scrollTop / ITEM_HEIGHT))
-    );
-    if (idx !== lastIdxRef.current) {
-      lastIdxRef.current = idx;
-      setActive(items[idx]);
-      buzz();
+    if (options.length === 0) return;
+    if (!options.some((o) => o.value === active)) {
+      setActive(options[0].value);
     }
-    if (scrollTimer.current) clearTimeout(scrollTimer.current);
-    scrollTimer.current = setTimeout(() => {
-      if (!wheelRef.current) return;
-      const snapIdx = Math.max(
-        0,
-        Math.min(
-          items.length - 1,
-          Math.round(wheelRef.current.scrollTop / ITEM_HEIGHT)
-        )
-      );
-      wheelRef.current.scrollTo({
-        top: snapIdx * ITEM_HEIGHT,
-        behavior: "smooth",
-      });
-    }, 90);
-  };
-
-  const scrollToIndex = (idx: number) => {
-    if (!wheelRef.current) return;
-    lastIdxRef.current = idx;
-    setActive(items[idx]);
-    buzz();
-    wheelRef.current.scrollTo({
-      top: idx * ITEM_HEIGHT,
-      behavior: "smooth",
-    });
-  };
+  }, [open, options, active]);
 
   const handleOpen = () => {
     buzz();
@@ -187,31 +140,17 @@ export default function LocationPicker({
                 )}
               </div>
 
-              {items.length > 0 ? (
+              {options.length > 0 ? (
                 <div className="wheel-wrap">
                   <div className="wheel-highlight" aria-hidden="true" />
                   <div className="wheel-fade top" aria-hidden="true" />
                   <div className="wheel-fade bottom" aria-hidden="true" />
-                  <div
-                    ref={wheelRef}
-                    className="wheel"
-                    onScroll={handleScroll}
-                  >
-                    <div className="wheel-pad" />
-                    {items.map((loc, idx) => {
-                      const isSelected = loc === active;
-                      return (
-                        <button
-                          key={loc || "__none__"}
-                          type="button"
-                          className={`wheel-item${isSelected ? " active" : ""}`}
-                          onClick={() => scrollToIndex(idx)}
-                        >
-                          {loc || t.picker.none}
-                        </button>
-                      );
-                    })}
-                    <div className="wheel-pad" />
+                  <div className="wheel-cols">
+                    <WheelColumn
+                      options={options}
+                      value={active}
+                      onChange={setActive}
+                    />
                   </div>
                 </div>
               ) : (
