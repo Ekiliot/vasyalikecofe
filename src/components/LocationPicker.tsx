@@ -1,0 +1,214 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { LOCATIONS } from "@/data/locations";
+import { buzz } from "@/lib/utils";
+
+interface LocationPickerProps {
+  value?: string;
+  onChange: (value: string | undefined) => void;
+}
+
+const ITEM_HEIGHT = 44;
+
+export default function LocationPicker({
+  value,
+  onChange,
+}: LocationPickerProps) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState<string>(value || "");
+  const wheelRef = useRef<HTMLDivElement>(null);
+  const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastIdxRef = useRef<number>(-1);
+
+  const items = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return ["", ...LOCATIONS];
+    return LOCATIONS.filter((loc) => loc.toLowerCase().includes(q));
+  }, [query]);
+
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const targetVal = value || "";
+    const idx = items.indexOf(targetVal);
+    const nextIdx = idx >= 0 ? idx : 0;
+    setActive(items[nextIdx] ?? "");
+    lastIdxRef.current = nextIdx;
+    requestAnimationFrame(() => {
+      if (wheelRef.current) {
+        wheelRef.current.scrollTop = nextIdx * ITEM_HEIGHT;
+      }
+    });
+  }, [open, value, items]);
+
+  const handleScroll = () => {
+    const el = wheelRef.current;
+    if (!el || items.length === 0) return;
+    const idx = Math.max(
+      0,
+      Math.min(items.length - 1, Math.round(el.scrollTop / ITEM_HEIGHT))
+    );
+    if (idx !== lastIdxRef.current) {
+      lastIdxRef.current = idx;
+      setActive(items[idx]);
+      buzz();
+    }
+    if (scrollTimer.current) clearTimeout(scrollTimer.current);
+    scrollTimer.current = setTimeout(() => {
+      if (!wheelRef.current) return;
+      const snapIdx = Math.max(
+        0,
+        Math.min(
+          items.length - 1,
+          Math.round(wheelRef.current.scrollTop / ITEM_HEIGHT)
+        )
+      );
+      wheelRef.current.scrollTo({
+        top: snapIdx * ITEM_HEIGHT,
+        behavior: "smooth",
+      });
+    }, 90);
+  };
+
+  const scrollToIndex = (idx: number) => {
+    if (!wheelRef.current) return;
+    lastIdxRef.current = idx;
+    setActive(items[idx]);
+    buzz();
+    wheelRef.current.scrollTo({
+      top: idx * ITEM_HEIGHT,
+      behavior: "smooth",
+    });
+  };
+
+  const handleOpen = () => {
+    buzz();
+    setQuery("");
+    setActive(value || "");
+    setOpen(true);
+  };
+
+  const handleConfirm = () => {
+    buzz();
+    onChange(active || undefined);
+    setOpen(false);
+  };
+
+  const handleClear = () => {
+    buzz();
+    onChange(undefined);
+    setOpen(false);
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        className="picker-trigger"
+        onClick={handleOpen}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+      >
+        <span className={value ? "picker-val" : "picker-ph"}>
+          {value || "Выбрать точку"}
+        </span>
+        <span className="picker-chev" aria-hidden="true">
+          ›
+        </span>
+      </button>
+
+      {open && (
+        <div
+          className="sheet-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Выбор точки"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setOpen(false);
+          }}
+        >
+          <div className="sheet">
+            <div className="sheet-bar">
+              <button
+                type="button"
+                className="sheet-act ghost"
+                onClick={value ? handleClear : () => setOpen(false)}
+              >
+                {value ? "Сбросить" : "Отмена"}
+              </button>
+              <strong>Точка</strong>
+              <button
+                type="button"
+                className="sheet-act done"
+                onClick={handleConfirm}
+              >
+                Готово
+              </button>
+            </div>
+
+            <div className="search-box">
+              <input
+                type="text"
+                placeholder="Поиск точки..."
+                aria-label="Поиск точки"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              {query && (
+                <button
+                  type="button"
+                  className="search-clr"
+                  aria-label="Очистить поиск"
+                  onClick={() => setQuery("")}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+
+            {items.length > 0 ? (
+              <div className="wheel-wrap">
+                <div className="wheel-highlight" aria-hidden="true" />
+                <div className="wheel-fade top" aria-hidden="true" />
+                <div className="wheel-fade bottom" aria-hidden="true" />
+                <div
+                  ref={wheelRef}
+                  className="wheel"
+                  onScroll={handleScroll}
+                >
+                  <div className="wheel-pad" />
+                  {items.map((loc, idx) => {
+                    const isSelected = loc === active;
+                    return (
+                      <button
+                        key={loc || "__none__"}
+                        type="button"
+                        className={`wheel-item${isSelected ? " active" : ""}`}
+                        onClick={() => scrollToIndex(idx)}
+                      >
+                        {loc || "Не выбрана"}
+                      </button>
+                    );
+                  })}
+                  <div className="wheel-pad" />
+                </div>
+              </div>
+            ) : (
+              <p className="wheel-empty">Ничего не найдено</p>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
