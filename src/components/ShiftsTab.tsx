@@ -56,6 +56,7 @@ export default function ShiftsTab() {
   const [todayKey, setTodayKey] = useState<string>("");
   const [curYear, setCurYear] = useState<number>(2026);
   const [curMonth, setCurMonth] = useState<number>(0);
+  const [navDir, setNavDir] = useState<"prev" | "next" | null>(null);
   const [sel, setSel] = useState<string>("");
   const [kassaInput, setKassaInput] = useState("");
   const [hydrated, setHydrated] = useState(false);
@@ -166,12 +167,16 @@ export default function ShiftsTab() {
   };
 
   const prevMonth = () => {
+    buzz();
+    setNavDir("prev");
     const d = new Date(curYear, curMonth - 1, 1);
     setCurYear(d.getFullYear());
     setCurMonth(d.getMonth());
   };
 
   const nextMonth = () => {
+    buzz();
+    setNavDir("next");
     const d = new Date(curYear, curMonth + 1, 1);
     setCurYear(d.getFullYear());
     setCurMonth(d.getMonth());
@@ -236,7 +241,10 @@ export default function ShiftsTab() {
           >
             ‹
           </button>
-          <strong>
+          <strong
+            key={`${curYear}-${curMonth}`}
+            className={navDir ? `mtitle-${navDir}` : undefined}
+          >
             {t.shifts.months[curMonth]} {curYear}
           </strong>
           <button
@@ -361,8 +369,11 @@ export default function ShiftsTab() {
         </details>
       </section>
 
-      <section className="card">
-        <div className="cal">
+      <section className="card cal-card">
+        <div
+          key={`${curYear}-${curMonth}`}
+          className={`cal${navDir ? ` cal-${navDir}` : ""}`}
+        >
           {t.shifts.wdShort.map((w) => (
             <div className="wd" key={w}>
               {w}

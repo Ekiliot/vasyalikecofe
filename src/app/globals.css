@@ -538,10 +538,52 @@ h2 {
   text-align: right;
 }
 
+.cal-card {
+  overflow: hidden;
+}
+
 .cal {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: 6px;
+}
+
+.cal-next {
+  animation: calNext 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cal-prev {
+  animation: calPrev 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mtitle-next {
+  animation: calNext 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mtitle-prev {
+  animation: calPrev 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes calNext {
+  from {
+    opacity: 0;
+    transform: translateX(22px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes calPrev {
+  from {
+    opacity: 0;
+    transform: translateX(-22px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .cal .wd {
