@@ -1,4 +1,4 @@
-const CACHE_NAME = "halva-app-v9";
+const CACHE_NAME = "halva-app-v10";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",

@@ -44,6 +44,16 @@ function sumD(d: DayData): number {
   return d.k.reduce((a, b) => a + b, 0);
 }
 
+function TrashIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="sh-trash-ico">
+      <path d="M4 7h16" />
+      <path d="M9 7V4h6v3" />
+      <path d="M6 7l1 13h10l1-13" />
+    </svg>
+  );
+}
+
 export default function ShiftsTab() {
   const { t } = useI18n();
   const cur = t.shifts.currency;
@@ -62,6 +72,11 @@ export default function ShiftsTab() {
   const [navDir, setNavDir] = useState<"prev" | "next" | null>(null);
   const [sel, setSel] = useState<string>("");
   const [kassaInput, setKassaInput] = useState("");
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsPane, setDetailsPane] = useState<"summary" | "rates">(
+    "summary"
+  );
+  const [showTipsInput, setShowTipsInput] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -114,6 +129,10 @@ export default function ShiftsTab() {
       // Ignore storage errors
     }
   }, [state, hydrated]);
+
+  useEffect(() => {
+    setShowTipsInput(false);
+  }, [sel]);
 
   const monthKey = `${curYear}-${String(curMonth + 1).padStart(2, "0")}`;
   const advanceVal = state.advances?.[monthKey] ?? 0;
@@ -257,10 +276,13 @@ export default function ShiftsTab() {
   const dayRate = rateD(selectedDay);
   const dayShare = shareD(selectedDay);
   const dayTips = selectedDay.tips || 0;
+  const hasDayData =
+    selectedDay.w || selectedDay.k.length > 0 || dayTips > 0;
+  const tipsVisible = showTipsInput || dayTips > 0;
 
   return (
     <>
-      <section className="card" style={{ marginTop: 0 }}>
+      <section className="card sh-top-card" style={{ marginTop: 0 }}>
         <div className="mhead">
           <button
             className="nav"
@@ -286,146 +308,233 @@ export default function ShiftsTab() {
           </button>
         </div>
 
-        <div className="tot big">
-          <div>
-            <span>
+        <div className="sh-hero">
+          <div className="sh-hero-main">
+            <span className="sh-hero-lbl">
               {tax || advanceVal > 0
                 ? t.shifts.netIncome
                 : t.shifts.monthIncome}
             </span>
-            <b>{fmtMoney(finalTotal)}</b>
+            <b className="sh-hero-val">{fmtMoney(finalTotal)}</b>
           </div>
-          <p className="tot-meta">
-            {t.shifts.pluralShifts(cnt)}
-            {sen ? ` ${t.shifts.seniorShort(sen)}` : ""} · {t.shifts.cashShort}{" "}
-            {fmtMoney(tk)}
-            {tTips > 0 ? ` · ${t.shifts.tipsRow} ${fmtMoney(tTips)}` : ""}
-          </p>
+
+          <div className="sh-hero-pills">
+            <span className="sh-hpill">
+              {t.shifts.pluralShifts(cnt)}
+              {sen ? ` ${t.shifts.seniorShort(sen)}` : ""}
+            </span>
+            <span className="sh-hpill">
+              {t.shifts.cashShort} {fmtMoney(tk)}
+            </span>
+            {tTips > 0 && (
+              <span className="sh-hpill">
+                +{fmtMoney(tTips)} {t.shifts.tipsRow.toLowerCase()}
+              </span>
+            )}
+          </div>
         </div>
 
-        <details style={{ marginTop: 12 }}>
-          <summary>
-            <span className="t">{t.shifts.detailsTitle}</span>
-            <span className="sum">
-              {t.shifts.detailsSummary(
-                fmtMoney(tr),
-                state.pct,
-                fmtMoney(tp),
-                tax ? fmtMoney(tax) : null
-              )}
-              {advanceVal > 0
-                ? ` · ${t.shifts.advanceRow} −${fmtMoney(advanceVal)}`
-                : ""}
+        <button
+          type="button"
+          className={`sh-drawer-btn${detailsOpen ? " open" : ""}`}
+          aria-expanded={detailsOpen}
+          onClick={() => {
+            buzz();
+            setDetailsOpen((v) => !v);
+          }}
+        >
+          <span>{t.shifts.detailsTitle}</span>
+          <span className="sh-drawer-right">
+            {(tax > 0 || advanceVal > 0) && (
+              <span className="sh-deduct-dot" aria-hidden="true" />
+            )}
+            <span className="sh-chev" aria-hidden="true">
+              ›
             </span>
-          </summary>
+          </span>
+        </button>
 
-          <div className="msum">
-            <div>
-              <span className="k">{t.shifts.ratesRow}</span>
-              <span className="v">{fmtMoney(tr)}</span>
+        {detailsOpen && (
+          <div className="sh-drawer">
+            <div className="sh-subtabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                className="sh-subtab"
+                aria-selected={detailsPane === "summary"}
+                onClick={() => {
+                  buzz();
+                  setDetailsPane("summary");
+                }}
+              >
+                {t.shifts.tabSummary}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className="sh-subtab"
+                aria-selected={detailsPane === "rates"}
+                onClick={() => {
+                  buzz();
+                  setDetailsPane("rates");
+                }}
+              >
+                {t.shifts.tabRates}
+              </button>
             </div>
-            <div>
-              <span className="k">{t.shifts.pctRow}</span>
-              <span className="v">{fmtMoney(tp)}</span>
-            </div>
-            <div hidden={tTips <= 0}>
-              <span className="k">{t.shifts.tipsRow}</span>
-              <span className="v">+{fmtMoney(tTips)}</span>
-            </div>
-            <div hidden={!tax}>
-              <span className="k">{t.shifts.taxRow}</span>
-              <span className="v">−{fmtMoney(tax)}</span>
-            </div>
-            <div hidden={advanceVal <= 0}>
-              <span className="k">{t.shifts.advanceRow}</span>
-              <span className="v">−{fmtMoney(advanceVal)}</span>
-            </div>
-            {locSummary.length > 0 && (
-              <div className="msum-locs">
-                <span className="k">{t.shifts.spotsRow}</span>
-                <span className="v-locs">
-                  {locSummary.map(([name, c]) => `${name} ×${c}`).join(" · ")}
-                </span>
+
+            {detailsPane === "summary" ? (
+              <>
+                <div className="sh-group">
+                  <div className="sh-grow">
+                    <span className="sh-gk">{t.shifts.ratesRow}</span>
+                    <b className="sh-gv">{fmtMoney(tr)}</b>
+                  </div>
+                  <div className="sh-grow">
+                    <span className="sh-gk">
+                      {t.shifts.pctRow} ({state.pct}%)
+                    </span>
+                    <b className="sh-gv">{fmtMoney(tp)}</b>
+                  </div>
+                  {tTips > 0 && (
+                    <div className="sh-grow">
+                      <span className="sh-gk">{t.shifts.tipsRow}</span>
+                      <b className="sh-gv pos">+{fmtMoney(tTips)}</b>
+                    </div>
+                  )}
+                  <div className="sh-grow">
+                    <span className="sh-gk">{t.shifts.taxRow}</span>
+                    <div className="sh-tax-inline">
+                      {state.taxOn && (
+                        <span className="sh-gv neg">
+                          −{fmtMoney(cnt ? state.tax : 0)}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={state.taxOn}
+                        aria-label={t.shifts.deductTax}
+                        className={`ios-switch${state.taxOn ? " on" : ""}`}
+                        onClick={() => {
+                          buzz();
+                          setState((prev) => ({
+                            ...prev,
+                            taxOn: !prev.taxOn,
+                          }));
+                        }}
+                      >
+                        <span className="ios-knob" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="sh-grow">
+                    <label className="sh-gk" htmlFor="adv">
+                      {t.shifts.advanceRow}
+                    </label>
+                    <div className="sh-inline-inp">
+                      {advanceVal > 0 && <span className="sh-minus">−</span>}
+                      <input
+                        id="adv"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={5}
+                        placeholder="0"
+                        value={advanceVal ? String(advanceVal) : ""}
+                        onChange={(e) => handleAdvanceChange(e.target.value)}
+                      />
+                      <span>{cur}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {locSummary.length > 0 && (
+                  <div className="sh-spots-wrap">
+                    {locSummary.map(([name, c]) => (
+                      <span key={name} className="sh-spot-pill">
+                        {name} <b>×{c}</b>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="sh-group">
+                <div className="sh-grow">
+                  <label className="sh-gk" htmlFor="rn">
+                    {t.shifts.regularShift}
+                  </label>
+                  <div className="sh-inline-inp">
+                    <input
+                      id="rn"
+                      type="text"
+                      inputMode="decimal"
+                      value={inputs.rn}
+                      onChange={(e) =>
+                        handleSettingChange("rn", e.target.value)
+                      }
+                    />
+                    <span>{cur}</span>
+                  </div>
+                </div>
+
+                <div className="sh-grow">
+                  <label className="sh-gk" htmlFor="rs">
+                    {t.shifts.seniorShift}
+                  </label>
+                  <div className="sh-inline-inp">
+                    <input
+                      id="rs"
+                      type="text"
+                      inputMode="decimal"
+                      value={inputs.rs}
+                      onChange={(e) =>
+                        handleSettingChange("rs", e.target.value)
+                      }
+                    />
+                    <span>{cur}</span>
+                  </div>
+                </div>
+
+                <div className="sh-grow">
+                  <label className="sh-gk" htmlFor="pct">
+                    {t.shifts.pctLabel}
+                  </label>
+                  <div className="sh-inline-inp">
+                    <input
+                      id="pct"
+                      type="text"
+                      inputMode="decimal"
+                      value={inputs.pct}
+                      onChange={(e) =>
+                        handleSettingChange("pct", e.target.value)
+                      }
+                    />
+                    <span>%</span>
+                  </div>
+                </div>
+
+                <div className="sh-grow">
+                  <label className="sh-gk" htmlFor="tax">
+                    {t.shifts.taxLabel}
+                  </label>
+                  <div className="sh-inline-inp">
+                    <input
+                      id="tax"
+                      type="text"
+                      inputMode="decimal"
+                      value={inputs.tax}
+                      onChange={(e) =>
+                        handleSettingChange("tax", e.target.value)
+                      }
+                    />
+                    <span>{cur}</span>
+                  </div>
+                </div>
               </div>
             )}
           </div>
-
-          <button
-            className="chip wide"
-            type="button"
-            aria-pressed={state.taxOn}
-            onClick={() => {
-              buzz();
-              setState((prev) => ({ ...prev, taxOn: !prev.taxOn }));
-            }}
-          >
-            {t.shifts.deductTax}
-          </button>
-
-          <div className="set set-sep">
-            <label htmlFor="rn">{t.shifts.regularShift}</label>
-            <div className="f">
-              <input
-                id="rn"
-                type="text"
-                inputMode="decimal"
-                value={inputs.rn}
-                onChange={(e) => handleSettingChange("rn", e.target.value)}
-              />
-              <span className="unit-cur">{cur}</span>
-            </div>
-
-            <label htmlFor="rs">{t.shifts.seniorShift}</label>
-            <div className="f">
-              <input
-                id="rs"
-                type="text"
-                inputMode="decimal"
-                value={inputs.rs}
-                onChange={(e) => handleSettingChange("rs", e.target.value)}
-              />
-              <span className="unit-cur">{cur}</span>
-            </div>
-
-            <label htmlFor="pct">{t.shifts.pctLabel}</label>
-            <div className="f">
-              <input
-                id="pct"
-                type="text"
-                inputMode="decimal"
-                value={inputs.pct}
-                onChange={(e) => handleSettingChange("pct", e.target.value)}
-              />
-              <span className="unit-cur">%</span>
-            </div>
-
-            <label htmlFor="tax">{t.shifts.taxLabel}</label>
-            <div className="f">
-              <input
-                id="tax"
-                type="text"
-                inputMode="decimal"
-                value={inputs.tax}
-                onChange={(e) => handleSettingChange("tax", e.target.value)}
-              />
-              <span className="unit-cur">{cur}</span>
-            </div>
-
-            <label htmlFor="adv">{t.shifts.advanceLabel}</label>
-            <div className="f">
-              <input
-                id="adv"
-                type="text"
-                inputMode="numeric"
-                maxLength={5}
-                placeholder="0"
-                value={advanceVal ? String(advanceVal) : ""}
-                onChange={(e) => handleAdvanceChange(e.target.value)}
-              />
-              <span className="unit-cur">{cur}</span>
-            </div>
-          </div>
-        </details>
+        )}
       </section>
 
       <section className="card cal-card">
@@ -462,222 +571,265 @@ export default function ShiftsTab() {
 
       {sel && (
         <section className="card ed">
-          <div className="ed-head">
-            <h2>{selHeading}</h2>
-            <button
-              className="chip"
-              type="button"
-              aria-pressed={selectedDay.w}
-              onClick={() => {
-                buzz();
-                updateDay(sel, (d, prev) =>
-                  d.w ? { ...d, w: false } : applyShiftDefaults(d, prev)
-                );
-              }}
-            >
-              {selectedDay.w ? t.shifts.onShift : t.shifts.dayOff}
-            </button>
-          </div>
-
-          <div className="add">
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={5}
-              placeholder={t.shifts.cashPlaceholder}
-              aria-label={t.shifts.cashPlaceholder}
-              value={kassaInput}
-              onChange={(e) =>
-                setKassaInput(e.target.value.replace(/\D/g, "").slice(0, 5))
-              }
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  handleAddKassa();
-                }
-              }}
-            />
-            <button
-              className="chip plus"
-              type="button"
-              aria-label={t.shifts.addCashAria}
-              onClick={handleAddKassa}
-            >
-              +
-            </button>
-          </div>
-
-          {selectedDay.k.length > 0 && (
-            <ul className="kl">
-              {selectedDay.k.map((v, i) => (
-                <li key={i}>
-                  <span>{fmtMoney(v)}</span>
-                  <button
-                    className="chip del"
-                    type="button"
-                    aria-label={t.shifts.deleteAria}
-                    onClick={() => {
-                      buzz();
-                      updateDay(sel, (d) => {
-                        const nextK = [...d.k];
-                        nextK.splice(i, 1);
-                        return { ...d, k: nextK };
-                      });
-                    }}
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {selectedDay.w && (
+          {!hasDayData ? (
+            <div className="ed-off">
+              <div className="ed-off-text">
+                <h2>{selHeading}</h2>
+                <span>{t.shifts.dayOff}</span>
+              </div>
+              <button
+                type="button"
+                className="sh-open-btn"
+                onClick={() => {
+                  buzz();
+                  updateDay(sel, (d, prev) => applyShiftDefaults(d, prev));
+                }}
+              >
+                {t.shifts.startShift}
+              </button>
+            </div>
+          ) : (
             <>
-              <div className="ed-opts">
-                <div className="seg-inline">
-                  <span className="lbl-inline">{t.shifts.spotLabel}</span>
-                  <LocationPicker
-                    value={selectedDay.loc}
-                    autoFilled={Boolean(selectedDay.autoLoc && selectedDay.loc)}
-                    onChange={(loc) =>
-                      updateDay(
-                        sel,
-                        (d) => ({
-                          ...d,
-                          loc,
-                          autoLoc: false,
-                        }),
-                        loc ? { lastLoc: loc } : undefined
-                      )
-                    }
-                  />
-                </div>
-
-                <div className="seg">
+              <div className="ed-head">
+                <h2>{selHeading}</h2>
+                <div className="ed-head-acts">
                   <button
-                    className={`chip chip-role${
-                      selectedDay.autoRole && selectedDay.t !== "s"
-                        ? " auto-glow"
-                        : ""
-                    }`}
+                    className="sh-status-pill"
                     type="button"
-                    aria-pressed={selectedDay.t !== "s"}
+                    aria-pressed={selectedDay.w}
                     onClick={() => {
                       buzz();
-                      updateDay(
-                        sel,
-                        (d) => ({ ...d, t: "n", autoRole: false }),
-                        { lastRole: "n" }
+                      updateDay(sel, (d, prev) =>
+                        d.w ? { ...d, w: false } : applyShiftDefaults(d, prev)
                       );
                     }}
                   >
-                    {selectedDay.autoRole && selectedDay.t !== "s" && (
-                      <GeminiSparkle />
-                    )}
-                    {t.shifts.regularBtn}
+                    {selectedDay.w ? t.shifts.onShift : t.shifts.dayOff}
                   </button>
                   <button
-                    className={`chip chip-role${
-                      selectedDay.autoRole && selectedDay.t === "s"
-                        ? " auto-glow"
-                        : ""
-                    }`}
                     type="button"
-                    aria-pressed={selectedDay.t === "s"}
+                    className="sh-trash-btn"
+                    aria-label={t.shifts.clearDay}
                     onClick={() => {
                       buzz();
-                      updateDay(
-                        sel,
-                        (d) => ({ ...d, t: "s", autoRole: false }),
-                        { lastRole: "s" }
-                      );
+                      updateDay(sel, () => null);
                     }}
                   >
-                    {selectedDay.autoRole && selectedDay.t === "s" && (
-                      <GeminiSparkle />
-                    )}
-                    {t.shifts.seniorBtn}
+                    <TrashIcon />
                   </button>
                 </div>
+              </div>
 
-                <div className="seg-inline">
-                  <span className="lbl-inline">{t.shifts.peopleLabel}</span>
-                  <div className="seg">
-                    {[1, 2, 3, 4].map((x) => (
+              {selectedDay.w && (
+                <div className="sh-group" style={{ marginTop: 12 }}>
+                  <div className="sh-grow sh-spot-row">
+                    <span className="sh-gk">{t.shifts.spotLabel}</span>
+                    <div className="sh-spot-pick">
+                      <LocationPicker
+                        value={selectedDay.loc}
+                        autoFilled={Boolean(
+                          selectedDay.autoLoc && selectedDay.loc
+                        )}
+                        onChange={(loc) =>
+                          updateDay(
+                            sel,
+                            (d) => ({
+                              ...d,
+                              loc,
+                              autoLoc: false,
+                            }),
+                            loc ? { lastLoc: loc } : undefined
+                          )
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  <div className="sh-grow">
+                    <span className="sh-gk">{t.shifts.roleLabel}</span>
+                    <div className="sh-mini-seg">
                       <button
-                        key={x}
-                        className="chip"
                         type="button"
-                        aria-pressed={selectedDay.p === x}
+                        className={`sh-mseg${
+                          selectedDay.autoRole && selectedDay.t !== "s"
+                            ? " auto-glow"
+                            : ""
+                        }`}
+                        aria-pressed={selectedDay.t !== "s"}
                         onClick={() => {
                           buzz();
-                          updateDay(sel, (d) => ({ ...d, p: x }));
+                          updateDay(
+                            sel,
+                            (d) => ({ ...d, t: "n", autoRole: false }),
+                            { lastRole: "n" }
+                          );
                         }}
                       >
-                        {x}
+                        {selectedDay.autoRole && selectedDay.t !== "s" && (
+                          <GeminiSparkle />
+                        )}
+                        {t.shifts.regularBtn}
                       </button>
+                      <button
+                        type="button"
+                        className={`sh-mseg${
+                          selectedDay.autoRole && selectedDay.t === "s"
+                            ? " auto-glow"
+                            : ""
+                        }`}
+                        aria-pressed={selectedDay.t === "s"}
+                        onClick={() => {
+                          buzz();
+                          updateDay(
+                            sel,
+                            (d) => ({ ...d, t: "s", autoRole: false }),
+                            { lastRole: "s" }
+                          );
+                        }}
+                      >
+                        {selectedDay.autoRole && selectedDay.t === "s" && (
+                          <GeminiSparkle />
+                        )}
+                        {t.shifts.seniorBtn}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="sh-grow">
+                    <span className="sh-gk">{t.shifts.peopleLabel}</span>
+                    <div className="sh-mini-seg">
+                      {[1, 2, 3, 4].map((x) => (
+                        <button
+                          key={x}
+                          type="button"
+                          className="sh-mseg num"
+                          aria-pressed={selectedDay.p === x}
+                          onClick={() => {
+                            buzz();
+                            updateDay(sel, (d) => ({ ...d, p: x }));
+                          }}
+                        >
+                          {x}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="sh-cash-box">
+                <div className="sh-cash-row">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={5}
+                    placeholder={t.shifts.cashPlaceholder}
+                    aria-label={t.shifts.cashPlaceholder}
+                    value={kassaInput}
+                    onChange={(e) =>
+                      setKassaInput(
+                        e.target.value.replace(/\D/g, "").slice(0, 5)
+                      )
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddKassa();
+                      }
+                    }}
+                  />
+                  <button
+                    className="chip plus"
+                    type="button"
+                    aria-label={t.shifts.addCashAria}
+                    onClick={handleAddKassa}
+                  >
+                    +
+                  </button>
+                  {!tipsVisible && (
+                    <button
+                      type="button"
+                      className="sh-tips-trigger"
+                      onClick={() => {
+                        buzz();
+                        setShowTipsInput(true);
+                      }}
+                    >
+                      {t.shifts.addTipsBtn}
+                    </button>
+                  )}
+                </div>
+
+                {selectedDay.k.length > 0 && (
+                  <div className="sh-kchips">
+                    {selectedDay.k.map((v, i) => (
+                      <span key={i} className="sh-kchip">
+                        {fmtMoney(v)}
+                        <button
+                          type="button"
+                          aria-label={t.shifts.deleteAria}
+                          onClick={() => {
+                            buzz();
+                            updateDay(sel, (d) => {
+                              const nextK = [...d.k];
+                              nextK.splice(i, 1);
+                              return { ...d, k: nextK };
+                            });
+                          }}
+                        >
+                          ×
+                        </button>
+                      </span>
                     ))}
                   </div>
-                </div>
+                )}
 
-                <div className="seg-inline">
-                  <label className="lbl-inline" htmlFor="day-tips">
-                    {t.shifts.tipsLabel}
-                  </label>
-                  <div className="tips-field">
-                    <input
-                      id="day-tips"
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={5}
-                      placeholder="0"
-                      value={dayTips ? String(dayTips) : ""}
-                      onChange={(e) => {
-                        const clean = e.target.value
-                          .replace(/\D/g, "")
-                          .slice(0, 5);
-                        const v = clean ? parseInt(clean, 10) : 0;
-                        updateDay(sel, (d) => ({
-                          ...d,
-                          tips: v || undefined,
-                        }));
-                      }}
-                    />
-                    <span>{cur}</span>
+                {tipsVisible && (
+                  <div className="sh-tips-row">
+                    <label htmlFor="day-tips">{t.shifts.tipsLabel}</label>
+                    <div className="sh-inline-inp">
+                      <input
+                        id="day-tips"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={5}
+                        placeholder="0"
+                        value={dayTips ? String(dayTips) : ""}
+                        onChange={(e) => {
+                          const clean = e.target.value
+                            .replace(/\D/g, "")
+                            .slice(0, 5);
+                          const v = clean ? parseInt(clean, 10) : 0;
+                          updateDay(sel, (d) => ({
+                            ...d,
+                            tips: v || undefined,
+                          }));
+                        }}
+                      />
+                      <span>{cur}</span>
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
 
-              <div className="tot">
-                <div>
-                  <span>{t.shifts.forShift}</span>
-                  <b>{fmtMoney(dayRate + dayShare + dayTips)}</b>
+              {selectedDay.w && (
+                <div className="sh-day-tot">
+                  <div className="sh-day-tot-top">
+                    <span>{t.shifts.forShift}</span>
+                    <b>{fmtMoney(dayRate + dayShare + dayTips)}</b>
+                  </div>
+                  <p className="sh-day-tot-sub">
+                    {t.shifts.shiftMeta(
+                      fmtMoney(dayRate),
+                      state.pct,
+                      selectedDay.p,
+                      fmtMoney(dayShare),
+                      dayTips > 0 ? fmtMoney(dayTips) : null
+                    )}
+                  </p>
                 </div>
-                <p className="tot-meta">
-                  {t.shifts.shiftMeta(
-                    fmtMoney(dayRate),
-                    state.pct,
-                    selectedDay.p,
-                    fmtMoney(dayShare),
-                    dayTips > 0 ? fmtMoney(dayTips) : null
-                  )}
-                </p>
-              </div>
+              )}
             </>
-          )}
-
-          {(selectedDay.w || selectedDay.k.length > 0 || dayTips > 0) && (
-            <button
-              className="chip wide ghost"
-              type="button"
-              onClick={() => {
-                buzz();
-                updateDay(sel, () => null);
-              }}
-            >
-              {t.shifts.clearDay}
-            </button>
           )}
         </section>
       )}

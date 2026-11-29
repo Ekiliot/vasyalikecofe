@@ -1,26 +1,139 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { RECIPES } from "@/data/recipes";
+import { useEffect, useMemo, useState } from "react";
+import { RECIPES, Recipe, RecipeCategory } from "@/data/recipes";
 import { useI18n } from "@/lib/i18n";
+import { buzz } from "@/lib/utils";
+
+type FilterKey = "all" | "favs" | RecipeCategory;
+
+function CategoryIcon({ category }: { category: RecipeCategory }) {
+  if (category === "coffee") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 8h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V8Z" />
+        <path d="M16 9h2a2.2 2.2 0 0 1 0 4.4h-2" />
+      </svg>
+    );
+  }
+  if (category === "tea") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 20c6 0 11-4 12-12-8 1-12 6-12 12Z" />
+        <path d="M6 20c3-4 6-7 10-9" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 3l2.2 5.3L20 9l-4.3 3.8 1.2 5.7L12 15.6 7.1 18.5l1.2-5.7L4 9l5.8-.7L12 3Z" />
+    </svg>
+  );
+}
+
+function StarIcon({ filled }: { filled: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className={filled ? "star-svg filled" : "star-svg"}
+    >
+      <path d="M12 2.8l2.8 5.7 6.3.9-4.55 4.43 1.08 6.27L12 17.14 6.37 20.1l1.08-6.27L2.9 9.4l6.3-.9L12 2.8Z" />
+    </svg>
+  );
+}
 
 export default function MenuTab() {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<FilterKey>("all");
+  const [favs, setFavs] = useState<string[]>([]);
+  const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("recipe_favs_v1") || "null");
+      if (Array.isArray(saved)) {
+        setFavs(saved.filter((x) => typeof x === "string"));
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem("recipe_favs_v1", JSON.stringify(favs));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [favs, hydrated]);
+
+  const favSet = useMemo(() => new Set(favs), [favs]);
+
+  const toggleFav = (id: string) => {
+    buzz();
+    setFavs((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [id, ...prev]
+    );
+  };
+
+  const toggleOpen = (id: string) => {
+    buzz();
+    setOpenIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return RECIPES;
-    return RECIPES.filter(
-      (r) =>
+    const list = RECIPES.filter((r) => {
+      if (filter === "favs" && !favSet.has(r.id)) return false;
+      if (
+        (filter === "coffee" || filter === "tea" || filter === "special") &&
+        r.category !== filter
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         r.name.toLowerCase().includes(q) ||
         r.ingredients.some((i) => i.name.toLowerCase().includes(q))
+      );
+    });
+
+    // Pin favorited recipes to the top
+    return [...list].sort((a, b) => {
+      const fa = favSet.has(a.id) ? 1 : 0;
+      const fb = favSet.has(b.id) ? 1 : 0;
+      return fb - fa;
+    });
+  }, [query, filter, favSet]);
+
+  const filters: { id: FilterKey; label: string; count?: number }[] = [
+    { id: "all", label: t.menu.filterAll },
+    { id: "favs", label: `★ ${t.menu.filterFavs}`, count: favs.length },
+    { id: "coffee", label: t.menu.filterCoffee },
+    { id: "tea", label: t.menu.filterTea },
+    { id: "special", label: t.menu.filterSpecial },
+  ];
+
+  const splitServing = (recipe: Recipe) => {
+    const cupRow = recipe.ingredients.find((i) =>
+      i.name.toLowerCase().startsWith("стакан")
     );
-  }, [query]);
+    const core = recipe.ingredients.filter((i) => i !== cupRow);
+    return { cupRow, core };
+  };
 
   return (
     <>
-      <h2>{t.menu.title}</h2>
+      <div className="rec-top">
+        <h2>{t.menu.title}</h2>
+        <span className="rec-count">{filtered.length}</span>
+      </div>
+
       <div className="search-box" style={{ marginTop: 10 }}>
         <input
           type="text"
@@ -41,29 +154,107 @@ export default function MenuTab() {
         )}
       </div>
 
+      <div className="rec-filters" role="tablist">
+        {filters.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            role="tab"
+            className={`rec-fchip${filter === f.id ? " active" : ""}`}
+            aria-selected={filter === f.id}
+            onClick={() => {
+              buzz();
+              setFilter(f.id);
+            }}
+          >
+            <span>{f.label}</span>
+            {typeof f.count === "number" && f.count > 0 && (
+              <b className="rec-fbadge">{f.count}</b>
+            )}
+          </button>
+        ))}
+      </div>
+
       {filtered.length > 0 ? (
-        <div>
-          {filtered.map((recipe) => (
-            <details className="card rec" key={recipe.name}>
-              <summary>
-                <span className="t">{recipe.name}</span>
-              </summary>
-              <ul className="ing">
-                {recipe.ingredients.map((ing) => (
-                  <li key={ing.name}>
-                    <span>{ing.name}</span>
-                    <b>{ing.amount}</b>
-                  </li>
-                ))}
-              </ul>
-              <p className="how">
-                <b>{t.menu.methodLabel}</b> {recipe.how}
-              </p>
-            </details>
-          ))}
+        <div className="rec-list">
+          {filtered.map((recipe) => {
+            const isFav = favSet.has(recipe.id);
+            const isOpen = Boolean(openIds[recipe.id]);
+            const { cupRow, core } = splitServing(recipe);
+
+            return (
+              <article
+                key={recipe.id}
+                className={`card rec-card${isFav ? " is-fav" : ""}${
+                  isOpen ? " is-open" : ""
+                }`}
+              >
+                <div className="rec-head">
+                  <button
+                    type="button"
+                    className="rec-toggle"
+                    aria-expanded={isOpen}
+                    onClick={() => toggleOpen(recipe.id)}
+                  >
+                    <span className={`rec-badge cat-${recipe.category}`}>
+                      <CategoryIcon category={recipe.category} />
+                    </span>
+                    <span className="rec-title-wrap">
+                      <span className="rec-title">{recipe.name}</span>
+                      <span className="rec-sub">
+                        <span className="rec-vol">{recipe.volume}</span>
+                        <span>·</span>
+                        <span>{t.menu.ingCount(core.length)}</span>
+                      </span>
+                    </span>
+                    <span className="rec-chev" aria-hidden="true">
+                      ›
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`rec-star${isFav ? " active" : ""}`}
+                    aria-pressed={isFav}
+                    aria-label={t.menu.favAria}
+                    onClick={() => toggleFav(recipe.id)}
+                  >
+                    <StarIcon filled={isFav} />
+                  </button>
+                </div>
+
+                {isOpen && (
+                  <div className="rec-body">
+                    {cupRow && (
+                      <div className="rec-cup-bar">
+                        <span>{cupRow.name}</span>
+                        <b>{cupRow.amount}</b>
+                      </div>
+                    )}
+
+                    <ul className="rec-ings">
+                      {core.map((ing) => (
+                        <li key={ing.name}>
+                          <span className="rec-ing-name">{ing.name}</span>
+                          <b className="rec-ing-amt">{ing.amount}</b>
+                        </li>
+                      ))}
+                    </ul>
+
+                    <div className="rec-how">
+                      <span className="rec-how-lbl">{t.menu.methodLabel}</span>
+                      <p>{recipe.how}</p>
+                    </div>
+                  </div>
+                )}
+              </article>
+            );
+          })}
         </div>
       ) : (
-        <p className="empty-msg">{t.menu.empty}</p>
+        <p className="empty-msg">
+          {filter === "favs" && !query ? t.menu.emptyFavs : t.menu.empty}
+        </p>
       )}
     </>
   );

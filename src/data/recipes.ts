@@ -3,8 +3,13 @@ export interface Ingredient {
   amount: string;
 }
 
+export type RecipeCategory = "coffee" | "tea" | "special";
+
 export interface Recipe {
+  id: string;
   name: string;
+  category: RecipeCategory;
+  volume: string;
   ingredients: Ingredient[];
   how: string;
 }
@@ -13,7 +18,10 @@ const TEA_HOW = "Все ингредиенты в стакан, залить к�
 
 export const RECIPES: Recipe[] = [
   {
+    id: "raf-halva",
     name: "Раф халва",
+    category: "coffee",
+    volume: "400 мл",
     ingredients: [
       { name: "Сливки", amount: "200 мл" },
       { name: "Кофе", amount: "1 порция" },
@@ -24,7 +32,10 @@ export const RECIPES: Recipe[] = [
     how: "В питчер сливки, кофе и заготовку халвы. Всё взбить, перелить в стакан 400 и сверху украсить крошкой халвы.",
   },
   {
+    id: "latte-halva",
     name: "Латте халва",
+    category: "coffee",
+    volume: "400 мл",
     ingredients: [
       { name: "Молоко", amount: "250 мл" },
       { name: "Кофе", amount: "1 порция" },
@@ -35,7 +46,10 @@ export const RECIPES: Recipe[] = [
     how: "В питчер молоко, кофе и заготовку халвы. Всё взбить, перелить в стакан 400 и сверху украсить крошкой халвы.",
   },
   {
+    id: "strawberry-drink",
     name: "Strawberry drink",
+    category: "special",
+    volume: "250 мл",
     ingredients: [
       { name: "Молоко", amount: "200 мл" },
       { name: "Пудра клубника", amount: "20 г" },
@@ -44,7 +58,10 @@ export const RECIPES: Recipe[] = [
     how: "В питчер молоко и пудру. Всё взбить, перелить в стакан.",
   },
   {
+    id: "mulled-wine",
     name: "Глинтвейн",
+    category: "special",
+    volume: "250 мл",
     ingredients: [
       { name: "Вино каберне", amount: "200 мл" },
       { name: "Сироп черри блоссом", amount: "20 г" },
@@ -58,7 +75,10 @@ export const RECIPES: Recipe[] = [
     how: "Всё в питчер. Взбиваем, в стакан через сито, украшаем апельсином.",
   },
   {
+    id: "irish-coffee",
     name: "Irish Coffee Creamy",
+    category: "coffee",
+    volume: "250 мл",
     ingredients: [
       { name: "Espresso Double", amount: "18 г" },
       { name: "Сироп Irish", amount: "20 г" },
@@ -69,7 +89,10 @@ export const RECIPES: Recipe[] = [
     how: "В стакан вливаем виски, сироп, кофе. Размешиваем барной ложкой и вливаем взбитое молоко.",
   },
   {
+    id: "butterbeer",
     name: "Butterbeer",
+    category: "special",
+    volume: "400 мл",
     ingredients: [
       { name: "Сок яблоко", amount: "200 мл" },
       { name: "Сливки", amount: "100 мл" },
@@ -83,7 +106,10 @@ export const RECIPES: Recipe[] = [
     how: "В питчер сок, сиропы, специи, сахар, в конце сливки. Взбиваем, переливаем в стакан, сверху посыпаем корицей. Сливки обязательно заливать в конце, чтобы они не вступили в реакцию с кислым соком и не свернулись.",
   },
   {
+    id: "latte-apple-caramel",
     name: "Latte Apple Caramel",
+    category: "coffee",
+    volume: "400 мл",
     ingredients: [
       { name: "Кофе Gran Aroma", amount: "9 г (30 мл)" },
       { name: "Молоко", amount: "250 мл" },
@@ -94,7 +120,10 @@ export const RECIPES: Recipe[] = [
     how: "Всё в питчер, взбить, украсить палочкой корицы.",
   },
   {
+    id: "hot-chocolate-bounty",
     name: "Hot Chocolate Bounty",
+    category: "special",
+    volume: "250 мл",
     ingredients: [
       { name: "Шоколад Misceladoro", amount: "20 г" },
       { name: "Сироп 1883 кокос", amount: "20 г" },
@@ -105,7 +134,10 @@ export const RECIPES: Recipe[] = [
     how: "Все ингредиенты в питчер, взбить без пены, как горячий шоколад. Украсить кокосовой стружкой.",
   },
   {
+    id: "berry-tea-aloe",
     name: "Berry Tea Mix Like Aloe",
+    category: "tea",
+    volume: "400 мл",
     ingredients: [
       { name: "Фруктовое пюре алоэ", amount: "30 г" },
       { name: "Чай Like лимон-имбирь", amount: "20 г" },
@@ -117,7 +149,10 @@ export const RECIPES: Recipe[] = [
     how: TEA_HOW,
   },
   {
+    id: "berry-tea-cranberry",
     name: "Berry Tea Mix Like (Клюква)",
+    category: "tea",
+    volume: "400 мл",
     ingredients: [
       { name: "Чай Like клюква", amount: "30 г" },
       { name: "Чай Like лимон-имбирь", amount: "20 г" },
@@ -130,7 +165,10 @@ export const RECIPES: Recipe[] = [
     how: TEA_HOW,
   },
   {
+    id: "berry-tea-seabuckthorn",
     name: "Berry Tea Mix Like (Облепиха)",
+    category: "tea",
+    volume: "400 мл",
     ingredients: [
       { name: "Чай Like облепиха", amount: "40 г" },
       { name: "Чай Like лимон-имбирь", amount: "10 г" },

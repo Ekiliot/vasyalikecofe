@@ -70,6 +70,14 @@ export interface Dict {
     searchPlaceholder: string;
     methodLabel: string;
     empty: string;
+    emptyFavs: string;
+    filterAll: string;
+    filterFavs: string;
+    filterCoffee: string;
+    filterTea: string;
+    filterSpecial: string;
+    favAria: string;
+    ingCount: (n: number) => string;
   };
   shifts: {
     months: string[];
@@ -86,6 +94,8 @@ export interface Dict {
     seniorShort: (n: number) => string;
     cashShort: string;
     detailsTitle: string;
+    tabSummary: string;
+    tabRates: string;
     detailsSummary: (tr: string, pct: number, tp: string, tax: string | null) => string;
     ratesRow: string;
     pctRow: string;
@@ -101,6 +111,9 @@ export interface Dict {
     advanceLabel: string;
     onShift: string;
     dayOff: string;
+    startShift: string;
+    roleLabel: string;
+    addTipsBtn: string;
     cashPlaceholder: string;
     tipsLabel: string;
     tipsPlaceholder: string;
@@ -232,8 +245,16 @@ const RU: Dict = {
   menu: {
     title: "Сезонное меню",
     searchPlaceholder: "Поиск рецепта или ингредиента...",
-    methodLabel: "Способ.",
+    methodLabel: "Приготовление",
     empty: "Ничего не найдено",
+    emptyFavs: "Пока нет избранных рецептов — нажми ★ на карточке",
+    filterAll: "Все",
+    filterFavs: "Избранные",
+    filterCoffee: "Кофе",
+    filterTea: "Чаи",
+    filterSpecial: "Особые",
+    favAria: "В избранное",
+    ingCount: (n) => `${n} ингр.`,
   },
   shifts: {
     months: [
@@ -295,6 +316,8 @@ const RU: Dict = {
     seniorShort: (n) => `(ст. ${n})`,
     cashShort: "Касса",
     detailsTitle: "Детали и ставки",
+    tabSummary: "Расчёт",
+    tabRates: "Тарифы",
     detailsSummary: (tr, pct, tp, tax) =>
       `Ставки ${tr} · ${pct}% — ${tp}${tax ? ` · Налог −${tax}` : ""}`,
     ratesRow: "Ставки за смены",
@@ -311,6 +334,9 @@ const RU: Dict = {
     advanceLabel: "Аванс за месяц",
     onShift: "На смене",
     dayOff: "Выходной",
+    startShift: "+ Открыть смену",
+    roleLabel: "Роль",
+    addTipsBtn: "+ Чаевые",
     cashPlaceholder: "Касса, лей",
     tipsLabel: "Чаевые",
     tipsPlaceholder: "Чаевые, лей",
@@ -443,8 +469,16 @@ const RO: Dict = {
   menu: {
     title: "Meniu de sezon",
     searchPlaceholder: "Caută rețetă sau ingredient...",
-    methodLabel: "Mod de preparare.",
+    methodLabel: "Mod de preparare",
     empty: "Nimic găsit",
+    emptyFavs: "Nu ai rețete favorite încă — apasă ★ pe card",
+    filterAll: "Toate",
+    filterFavs: "Favorite",
+    filterCoffee: "Cafea",
+    filterTea: "Ceai",
+    filterSpecial: "Speciale",
+    favAria: "La favorite",
+    ingCount: (n) => `${n} ingr.`,
   },
   shifts: {
     months: [
@@ -500,6 +534,8 @@ const RO: Dict = {
     seniorShort: (n) => `(sen. ${n})`,
     cashShort: "Casă",
     detailsTitle: "Detalii și tarife",
+    tabSummary: "Calcul",
+    tabRates: "Tarife",
     detailsSummary: (tr, pct, tp, tax) =>
       `Tarife ${tr} · ${pct}% — ${tp}${tax ? ` · Taxe −${tax}` : ""}`,
     ratesRow: "Tarife pe ture",
@@ -516,6 +552,9 @@ const RO: Dict = {
     advanceLabel: "Avans lunar",
     onShift: "În tură",
     dayOff: "Liber",
+    startShift: "+ Deschide tura",
+    roleLabel: "Rol",
+    addTipsBtn: "+ Bacșiș",
     cashPlaceholder: "Casă, lei",
     tipsLabel: "Bacșiș",
     tipsPlaceholder: "Bacșiș, lei",
