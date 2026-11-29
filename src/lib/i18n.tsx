@@ -14,6 +14,25 @@ export interface Dict {
     transfers: string;
   };
   calc: {
+    modeWriteOff: string;
+    modeMix: string;
+    mixByHalva: string;
+    mixByTotal: string;
+    mixHalvaInputLabel: string;
+    mixTotalInputLabel: string;
+    mixOutTotal: string;
+    mixWithBottle: (w: string) => string;
+    mixTakeHalva: string;
+    mixPourWater: string;
+    mixAddSyrup: string;
+    mixCumulTitle: string;
+    mixCumulHalva: string;
+    mixCumulWater: string;
+    mixCumulSyrup: string;
+    mixCumulTo: (w: string) => string;
+    presetStd: string;
+    presetBottle1: string;
+    presetBottle2: string;
     grossLabel: string;
     net: string;
     preps: string;
@@ -186,6 +205,25 @@ const RU: Dict = {
     transfers: "Перемещения",
   },
   calc: {
+    modeWriteOff: "Списание",
+    modeMix: "Замес",
+    mixByHalva: "От веса халвы",
+    mixByTotal: "Нужный выход",
+    mixHalvaInputLabel: "Сколько есть халвы",
+    mixTotalInputLabel: "Сколько заготовки сделать",
+    mixOutTotal: "Выход заготовки",
+    mixWithBottle: (w) => `${w} г с бут.`,
+    mixTakeHalva: "Взять халвы",
+    mixPourWater: "Налить воды",
+    mixAddSyrup: "Сироп солёная кар.",
+    mixCumulTitle: "На весах в одну тару (без сброса):",
+    mixCumulHalva: "Халва",
+    mixCumulWater: "+ Вода",
+    mixCumulSyrup: "+ Сироп",
+    mixCumulTo: (w) => `до ${w} г`,
+    presetStd: "станд.",
+    presetBottle1: "1 бут.",
+    presetBottle2: "2 бут.",
     grossLabel: "Вес бутылки с заготовкой",
     net: "Чистый вес",
     preps: "Заготовок",
@@ -411,6 +449,25 @@ const RO: Dict = {
     transfers: "Transferuri",
   },
   calc: {
+    modeWriteOff: "Casare",
+    modeMix: "Amestec",
+    mixByHalva: "După halva",
+    mixByTotal: "Cantitate finală",
+    mixHalvaInputLabel: "Câtă halva ai",
+    mixTotalInputLabel: "Câtă bază vrei să faci",
+    mixOutTotal: "Cantitate bază",
+    mixWithBottle: (w) => `${w} g cu sticlă`,
+    mixTakeHalva: "Pune halva",
+    mixPourWater: "Toarnă apă",
+    mixAddSyrup: "Sirop caramel sărat",
+    mixCumulTitle: "Pe cântar într-un vas (fără tară):",
+    mixCumulHalva: "Halva",
+    mixCumulWater: "+ Apă",
+    mixCumulSyrup: "+ Sirop",
+    mixCumulTo: (w) => `până la ${w} g`,
+    presetStd: "stand.",
+    presetBottle1: "1 st.",
+    presetBottle2: "2 st.",
     grossLabel: "Greutatea sticlei cu bază",
     net: "Greutate netă",
     preps: "Porții bază",

@@ -21,6 +21,9 @@ interface WriteOffEntry {
   syrup: number;
 }
 
+type CalcMode = "writeoff" | "mix";
+type MixBasis = "halva" | "total";
+
 const DEFAULTS: Norms = {
   tare: "50",
   unit: "100",
@@ -50,6 +53,9 @@ function usePopOnChange(value: string | null) {
 
 export default function CalculatorTab() {
   const { t } = useI18n();
+  const [mode, setMode] = useState<CalcMode>("writeoff");
+  const [mixBasis, setMixBasis] = useState<MixBasis>("halva");
+  const [mixInput, setMixInput] = useState("180");
   const [gross, setGross] = useState("");
   const [norms, setNorms] = useState<Norms>(DEFAULTS);
   const [history, setHistory] = useState<WriteOffEntry[]>([]);
@@ -69,6 +75,10 @@ export default function CalculatorTab() {
       setNorms(loaded);
       const savedGross = localStorage.getItem("halva_gross");
       if (savedGross) setGross(savedGross.replace(/\D/g, "").slice(0, 3));
+      const savedMode = localStorage.getItem("halva_calc_mode");
+      if (savedMode === "writeoff" || savedMode === "mix") {
+        setMode(savedMode);
+      }
       const rawHistory = JSON.parse(
         localStorage.getItem("halva_history_v1") || "null"
       );
@@ -91,10 +101,11 @@ export default function CalculatorTab() {
         localStorage.setItem("halva_" + k, norms[k]);
       }
       localStorage.setItem("halva_gross", gross);
+      localStorage.setItem("halva_calc_mode", mode);
     } catch {
       // Ignore storage access errors
     }
-  }, [norms, gross, hydrated]);
+  }, [norms, gross, mode, hydrated]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -118,6 +129,7 @@ export default function CalculatorTab() {
   const halvaNum = parseNum(norms.halva);
   const syrupNum = parseNum(norms.syrup);
 
+  // --- Write-off calculation ---
   let netVal: number | null = null;
   let prepsVal: number | null = null;
   let halvaOutVal: number | null = null;
@@ -150,10 +162,61 @@ export default function CalculatorTab() {
     }
   }
 
+  // --- Mix (Замес) calculation ---
+  const mixInputNum = parseNum(mixInput);
+  const waterPerUnit =
+    unitNum && halvaNum !== null && syrupNum !== null
+      ? Math.max(0, unitNum - halvaNum - syrupNum)
+      : null;
+
+  let mixHalvaVal: number | null = null;
+  let mixWaterVal: number | null = null;
+  let mixSyrupVal: number | null = null;
+  let mixTotalVal: number | null = null;
+  let mixPrepsVal: number | null = null;
+
+  if (
+    mixInputNum !== null &&
+    mixInputNum > 0 &&
+    unitNum &&
+    halvaNum &&
+    halvaNum > 0 &&
+    syrupNum !== null &&
+    waterPerUnit !== null
+  ) {
+    if (mixBasis === "halva") {
+      const preps = mixInputNum / halvaNum;
+      mixPrepsVal = preps;
+      mixHalvaVal = mixInputNum;
+      mixWaterVal = preps * waterPerUnit;
+      mixSyrupVal = preps * syrupNum;
+      mixTotalVal = mixHalvaVal + mixWaterVal + mixSyrupVal;
+    } else {
+      const preps = mixInputNum / unitNum;
+      mixPrepsVal = preps;
+      mixTotalVal = mixInputNum;
+      mixHalvaVal = preps * halvaNum;
+      mixWaterVal = preps * waterPerUnit;
+      mixSyrupVal = preps * syrupNum;
+    }
+  }
+
   const netRef = usePopOnChange(netStr);
   const prepsRef = usePopOnChange(prepsStr);
   const halvaRef = usePopOnChange(halvaOutStr);
   const syrupRef = usePopOnChange(syrupOutStr);
+
+  const mixTotalStr = mixTotalVal !== null ? fmt(mixTotalVal) : null;
+  const mixPrepsStr = mixPrepsVal !== null ? fmt(mixPrepsVal) : null;
+  const mixHalvaStr = mixHalvaVal !== null ? fmt(mixHalvaVal) : null;
+  const mixWaterStr = mixWaterVal !== null ? fmt(mixWaterVal) : null;
+  const mixSyrupStr = mixSyrupVal !== null ? fmt(mixSyrupVal) : null;
+
+  const mixTotRef = usePopOnChange(mixTotalStr);
+  const mixPrepRef = usePopOnChange(mixPrepsStr);
+  const mixHalvaRef = usePopOnChange(mixHalvaStr);
+  const mixWaterRef = usePopOnChange(mixWaterStr);
+  const mixSyrupRef = usePopOnChange(mixSyrupStr);
 
   const updateNorm = (key: keyof Norms, value: string) => {
     setNorms((prev) => ({ ...prev, [key]: value }));
@@ -162,6 +225,13 @@ export default function CalculatorTab() {
   const handleReset = () => {
     buzz();
     setNorms(DEFAULTS);
+  };
+
+  const handleSwitchBasis = (next: MixBasis) => {
+    if (next === mixBasis) return;
+    buzz();
+    setMixBasis(next);
+    setMixInput(next === "halva" ? "180" : "400");
   };
 
   const canWriteOff =
@@ -215,147 +285,366 @@ export default function CalculatorTab() {
 
   const g = t.calc.unitG;
 
+  const mixPresets =
+    mixBasis === "halva"
+      ? [
+          { val: "90", sub: "½" },
+          { val: "180", sub: t.calc.presetStd },
+          { val: "270", sub: "×1.5" },
+          { val: "360", sub: "×2" },
+        ]
+      : [
+          { val: "200", sub: "½" },
+          { val: "400", sub: t.calc.presetBottle1 },
+          { val: "600", sub: "1.5" },
+          { val: "800", sub: t.calc.presetBottle2 },
+        ];
+
   return (
     <>
-      <section className="lcd">
-        <label htmlFor="gross">{t.calc.grossLabel}</label>
-        <div className="read">
-          <input
-            id="gross"
-            type="text"
-            inputMode="numeric"
-            maxLength={3}
-            placeholder="0"
-            autoComplete="off"
-            value={gross}
-            onChange={(e) =>
-              setGross(e.target.value.replace(/\D/g, "").slice(0, 3))
-            }
-          />
-          <span>{g}</span>
-        </div>
-      </section>
+      <div className="calc-mode-bar" role="tablist">
+        <span
+          className="calc-mode-pill"
+          aria-hidden="true"
+          style={{
+            transform: mode === "mix" ? "translateX(100%)" : "translateX(0%)",
+          }}
+        />
+        <button
+          type="button"
+          role="tab"
+          className="calc-mode-btn"
+          aria-selected={mode === "writeoff"}
+          onClick={() => {
+            buzz();
+            setMode("writeoff");
+          }}
+        >
+          {t.calc.modeWriteOff}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          className="calc-mode-btn"
+          aria-selected={mode === "mix"}
+          onClick={() => {
+            buzz();
+            setMode("mix");
+          }}
+        >
+          {t.calc.modeMix}
+        </button>
+      </div>
 
-      <section className="stats">
-        <div className="stat" ref={netRef}>
-          <span className="k">{t.calc.net}</span>
-          <span className="v">
-            {netStr !== null ? (
-              <>
-                {netStr} <small>{g}</small>
-              </>
-            ) : (
-              "—"
+      {mode === "writeoff" ? (
+        <>
+          <section className="lcd">
+            <label htmlFor="gross">{t.calc.grossLabel}</label>
+            <div className="read">
+              <input
+                id="gross"
+                type="text"
+                inputMode="numeric"
+                maxLength={3}
+                placeholder="0"
+                autoComplete="off"
+                value={gross}
+                onChange={(e) =>
+                  setGross(e.target.value.replace(/\D/g, "").slice(0, 3))
+                }
+              />
+              <span>{g}</span>
+            </div>
+          </section>
+
+          <section className="stats">
+            <div className="stat" ref={netRef}>
+              <span className="k">{t.calc.net}</span>
+              <span className="v">
+                {netStr !== null ? (
+                  <>
+                    {netStr} <small>{g}</small>
+                  </>
+                ) : (
+                  "—"
+                )}
+              </span>
+            </div>
+            <div className="stat" ref={prepsRef}>
+              <span className="k">{t.calc.preps}</span>
+              <span className="v">{prepsStr ?? "—"}</span>
+            </div>
+          </section>
+
+          <section className="out">
+            <div className="tile halva" ref={halvaRef}>
+              <span className="k">{t.calc.halvaOut}</span>
+              <span className="v">
+                {halvaOutStr !== null ? (
+                  <>
+                    {halvaOutStr} <small>{g}</small>
+                  </>
+                ) : (
+                  "—"
+                )}
+              </span>
+            </div>
+            <div className="tile syrup" ref={syrupRef}>
+              <span className="k">{t.calc.syrupOut}</span>
+              <span className="v">
+                {syrupOutStr !== null ? (
+                  <>
+                    {syrupOutStr} <small>{g}</small>
+                  </>
+                ) : (
+                  "—"
+                )}
+              </span>
+            </div>
+          </section>
+
+          <button
+            type="button"
+            className={`writeoff-btn${savedToast ? " saved" : ""}`}
+            disabled={!canWriteOff && !savedToast}
+            onClick={handleWriteOff}
+          >
+            {savedToast ? t.calc.writtenOff : t.calc.writeOff}
+          </button>
+
+          {noteText && (
+            <p className={`note${noteWarn ? " warn" : ""}`}>{noteText}</p>
+          )}
+        </>
+      ) : (
+        <div className="mix-panel">
+          <div className="mix-basis" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              className="mix-basis-btn"
+              aria-selected={mixBasis === "halva"}
+              onClick={() => handleSwitchBasis("halva")}
+            >
+              {t.calc.mixByHalva}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="mix-basis-btn"
+              aria-selected={mixBasis === "total"}
+              onClick={() => handleSwitchBasis("total")}
+            >
+              {t.calc.mixByTotal}
+            </button>
+          </div>
+
+          <section className="lcd">
+            <label htmlFor="mix-inp">
+              {mixBasis === "halva"
+                ? t.calc.mixHalvaInputLabel
+                : t.calc.mixTotalInputLabel}
+            </label>
+            <div className="read">
+              <input
+                id="mix-inp"
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                placeholder="0"
+                autoComplete="off"
+                value={mixInput}
+                onChange={(e) =>
+                  setMixInput(e.target.value.replace(/\D/g, "").slice(0, 4))
+                }
+              />
+              <span>{g}</span>
+            </div>
+          </section>
+
+          <div className="mix-presets">
+            {mixPresets.map((p) => (
+              <button
+                key={p.val}
+                type="button"
+                className={`mix-pchip${mixInput === p.val ? " active" : ""}`}
+                onClick={() => {
+                  buzz();
+                  setMixInput(p.val);
+                }}
+              >
+                <b>
+                  {p.val} {g}
+                </b>
+                <small>{p.sub}</small>
+              </button>
+            ))}
+          </div>
+
+          <section className="stats">
+            <div className="stat" ref={mixTotRef}>
+              <span className="k">{t.calc.mixOutTotal}</span>
+              <span className="v">
+                {mixTotalStr !== null ? (
+                  <>
+                    {mixTotalStr} <small>{g}</small>
+                  </>
+                ) : (
+                  "—"
+                )}
+              </span>
+              {mixTotalVal !== null && tareNum > 0 && (
+                <small className="stat-sub">
+                  {t.calc.mixWithBottle(fmt(mixTotalVal + tareNum))}
+                </small>
+              )}
+            </div>
+            <div className="stat" ref={mixPrepRef}>
+              <span className="k">{t.calc.preps}</span>
+              <span className="v">{mixPrepsStr ?? "—"}</span>
+            </div>
+          </section>
+
+          {mixBasis === "total" && (
+            <div className="mix-halva-wide">
+              <div className="tile halva compact" ref={mixHalvaRef}>
+                <span className="k">{t.calc.mixTakeHalva}</span>
+                <span className="v">
+                  {mixHalvaStr !== null ? (
+                    <>
+                      {mixHalvaStr} <small>{g}</small>
+                    </>
+                  ) : (
+                    "—"
+                  )}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <section className="out">
+            <div className="tile water" ref={mixWaterRef}>
+              <span className="k">{t.calc.mixPourWater}</span>
+              <span className="v">
+                {mixWaterStr !== null ? (
+                  <>
+                    {mixWaterStr} <small>{g}</small>
+                  </>
+                ) : (
+                  "—"
+                )}
+              </span>
+            </div>
+            <div className="tile syrup" ref={mixSyrupRef}>
+              <span className="k">{t.calc.mixAddSyrup}</span>
+              <span className="v">
+                {mixSyrupStr !== null ? (
+                  <>
+                    {mixSyrupStr} <small>{g}</small>
+                  </>
+                ) : (
+                  "—"
+                )}
+              </span>
+            </div>
+          </section>
+
+          {mixHalvaVal !== null &&
+            mixWaterVal !== null &&
+            mixSyrupVal !== null &&
+            mixTotalVal !== null && (
+              <div className="mix-cumul">
+                <span className="mix-cumul-lbl">{t.calc.mixCumulTitle}</span>
+                <div className="mix-cumul-steps">
+                  <div className="mix-cstep">
+                    <span>{t.calc.mixCumulHalva}</span>
+                    <b>
+                      {fmt(mixHalvaVal)} {g}
+                    </b>
+                  </div>
+                  <span className="mix-carr" aria-hidden="true">
+                    →
+                  </span>
+                  <div className="mix-cstep">
+                    <span>{t.calc.mixCumulWater}</span>
+                    <b>{t.calc.mixCumulTo(fmt(mixHalvaVal + mixWaterVal))}</b>
+                  </div>
+                  <span className="mix-carr" aria-hidden="true">
+                    →
+                  </span>
+                  <div className="mix-cstep">
+                    <span>{t.calc.mixCumulSyrup}</span>
+                    <b>{t.calc.mixCumulTo(fmt(mixTotalVal))}</b>
+                  </div>
+                </div>
+              </div>
             )}
-          </span>
         </div>
-        <div className="stat" ref={prepsRef}>
-          <span className="k">{t.calc.preps}</span>
-          <span className="v">{prepsStr ?? "—"}</span>
-        </div>
-      </section>
-
-      <section className="out">
-        <div className="tile halva" ref={halvaRef}>
-          <span className="k">{t.calc.halvaOut}</span>
-          <span className="v">
-            {halvaOutStr !== null ? (
-              <>
-                {halvaOutStr} <small>{g}</small>
-              </>
-            ) : (
-              "—"
-            )}
-          </span>
-        </div>
-        <div className="tile syrup" ref={syrupRef}>
-          <span className="k">{t.calc.syrupOut}</span>
-          <span className="v">
-            {syrupOutStr !== null ? (
-              <>
-                {syrupOutStr} <small>{g}</small>
-              </>
-            ) : (
-              "—"
-            )}
-          </span>
-        </div>
-      </section>
-
-      <button
-        type="button"
-        className={`writeoff-btn${savedToast ? " saved" : ""}`}
-        disabled={!canWriteOff && !savedToast}
-        onClick={handleWriteOff}
-      >
-        {savedToast ? t.calc.writtenOff : t.calc.writeOff}
-      </button>
-
-      {noteText && (
-        <p className={`note${noteWarn ? " warn" : ""}`}>{noteText}</p>
       )}
 
-      <section className="card">
-        <details>
-          <summary>
-            <span className="t">{t.calc.historyTitle}</span>
-            <span className="sum">
-              {todayStats.count > 0
-                ? t.calc.historyToday(
-                    fmt(todayStats.halva),
-                    fmt(todayStats.syrup)
-                  )
-                : history.length > 0
-                  ? t.calc.historyCount(history.length)
-                  : t.calc.historyEmptyShort}
-            </span>
-          </summary>
+      {mode === "writeoff" && (
+        <section className="card">
+          <details>
+            <summary>
+              <span className="t">{t.calc.historyTitle}</span>
+              <span className="sum">
+                {todayStats.count > 0
+                  ? t.calc.historyToday(
+                      fmt(todayStats.halva),
+                      fmt(todayStats.syrup)
+                    )
+                  : history.length > 0
+                    ? t.calc.historyCount(history.length)
+                    : t.calc.historyEmptyShort}
+              </span>
+            </summary>
 
-          {history.length > 0 ? (
-            <>
-              <ul className="hist-list">
-                {history.map((item) => (
-                  <li key={item.id} className="hist-item">
-                    <div className="hist-info">
-                      <span className="hist-main">
-                        <b>
-                          {fmt(item.halva)} {g}
-                        </b>{" "}
-                        {t.calc.halvaOf} ·{" "}
-                        <b>
-                          {fmt(item.syrup)} {g}
-                        </b>{" "}
-                        {t.calc.syrupOf}
-                      </span>
-                      <span className="hist-meta">
-                        {formatTs(item.ts)} · {fmt(item.net)} {g} (
-                        {fmt(item.preps)} {t.calc.prepsShort})
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="chip del"
-                      aria-label={t.shifts.deleteAria}
-                      onClick={() => handleDeleteEntry(item.id)}
-                    >
-                      ×
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <button
-                type="button"
-                className="btn"
-                onClick={handleClearHistory}
-              >
-                {t.calc.historyClear}
-              </button>
-            </>
-          ) : (
-            <p className="how">{t.calc.historyEmptyHint}</p>
-          )}
-        </details>
-      </section>
+            {history.length > 0 ? (
+              <>
+                <ul className="hist-list">
+                  {history.map((item) => (
+                    <li key={item.id} className="hist-item">
+                      <div className="hist-info">
+                        <span className="hist-main">
+                          <b>
+                            {fmt(item.halva)} {g}
+                          </b>{" "}
+                          {t.calc.halvaOf} ·{" "}
+                          <b>
+                            {fmt(item.syrup)} {g}
+                          </b>{" "}
+                          {t.calc.syrupOf}
+                        </span>
+                        <span className="hist-meta">
+                          {formatTs(item.ts)} · {fmt(item.net)} {g} (
+                          {fmt(item.preps)} {t.calc.prepsShort})
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="chip del"
+                        aria-label={t.shifts.deleteAria}
+                        onClick={() => handleDeleteEntry(item.id)}
+                      >
+                        ×
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={handleClearHistory}
+                >
+                  {t.calc.historyClear}
+                </button>
+              </>
+            ) : (
+              <p className="how">{t.calc.historyEmptyHint}</p>
+            )}
+          </details>
+        </section>
+      )}
 
       <section className="card">
         <details>
