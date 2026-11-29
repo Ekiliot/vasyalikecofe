@@ -1270,6 +1270,137 @@ h2 {
   transform: rotate(180deg);
 }
 
+.tr-quick {
+  margin-top: 12px;
+}
+
+.tr-cats {
+  display: flex;
+  gap: 6px;
+}
+
+.tr-cat {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: 600 12px/1 var(--body);
+  padding: 7px 11px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.tr-cat[aria-selected="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.tr-quick-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.tr-qtag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+  font: 500 13px/1.1 var(--body);
+  padding: 7px 10px;
+  cursor: pointer;
+  transition: transform 0.14s cubic-bezier(0.3, 1.6, 0.5, 1), border-color 0.15s, background 0.15s;
+}
+
+.tr-qtag:active {
+  transform: scale(0.93);
+}
+
+.tr-qtag.active {
+  border-color: #ee6b2c;
+  background: rgba(238, 107, 44, 0.14);
+  font-weight: 600;
+}
+
+.tr-qtag small {
+  font-size: 11px;
+  color: #ee6b2c;
+  font-weight: 600;
+}
+
+.tr-units-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.tr-units {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.tr-unit {
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: 600 12px/1 var(--body);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s, transform 0.12s;
+}
+
+.tr-unit:active {
+  transform: scale(0.93);
+}
+
+.tr-unit[aria-pressed="true"] {
+  background: #ee6b2c;
+  border-color: #ee6b2c;
+  color: #3a1505;
+}
+
+.tr-pack-note {
+  font-size: 12px;
+  font-weight: 600;
+  color: #ee6b2c;
+}
+
+.tips-field {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tips-field input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  font: 500 16px var(--body);
+  color: var(--ink);
+  background: transparent;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  padding: 0 12px;
+  text-align: right;
+}
+
+.tips-field span {
+  font-size: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 .tr-add {
   display: flex;
   gap: 6px;

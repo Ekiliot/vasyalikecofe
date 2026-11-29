@@ -1,10 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import DatePicker from "./DatePicker";
 import LocationPicker from "./LocationPicker";
+import {
+  QUICK_TAGS,
+  QuickTag,
+  TagCategory,
+  UnitKey,
+} from "@/data/transferTags";
 import { useI18n } from "@/lib/i18n";
-import { buzz, ymd } from "@/lib/utils";
+import { buzz, fmt, ymd } from "@/lib/utils";
 
 interface TransferItem {
   name: string;
@@ -19,6 +25,8 @@ interface TransferRecord {
   to: string;
   items: TransferItem[];
 }
+
+const UNIT_KEYS: UnitKey[] = ["pcs", "l", "kg", "sleeve"];
 
 function getFrequentRecentLocation(): string | undefined {
   try {
@@ -82,11 +90,14 @@ function CopyIcon() {
 }
 
 export default function TransfersTab() {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [fromLoc, setFromLoc] = useState<string | undefined>(undefined);
   const [autoFrom, setAutoFrom] = useState(false);
   const [toLoc, setToLoc] = useState<string | undefined>(undefined);
   const [transferDate, setTransferDate] = useState<string>("");
+  const [tagCat, setTagCat] = useState<TagCategory>("milk");
+  const [selectedTag, setSelectedTag] = useState<QuickTag | null>(null);
+  const [unit, setUnit] = useState<UnitKey>("pcs");
   const [itemName, setItemName] = useState("");
   const [itemQty, setItemQty] = useState("");
   const [items, setItems] = useState<TransferItem[]>([]);
@@ -95,6 +106,7 @@ export default function TransfersTab() {
   const [savedToast, setSavedToast] = useState(false);
   const [swapSpin, setSwapSpin] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const qtyInputRef = useRef<HTMLInputElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const swapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -155,6 +167,20 @@ export default function TransfersTab() {
     }
   }, [fromLoc, autoFrom, toLoc, items, hydrated]);
 
+  const visibleTags = useMemo(
+    () => QUICK_TAGS.filter((tag) => tag.cat === tagCat),
+    [tagCat]
+  );
+
+  const handlePickTag = (tag: QuickTag) => {
+    buzz();
+    const label = lang === "ro" ? tag.ro : tag.ru;
+    setItemName(label);
+    setUnit(tag.defaultUnit);
+    setSelectedTag(tag);
+    qtyInputRef.current?.focus();
+  };
+
   const formatDateShort = (dateStr?: string, fallbackTs?: number) => {
     if (dateStr) {
       const parts = dateStr.split("-").map(Number);
@@ -177,13 +203,42 @@ export default function TransfersTab() {
     return `${datePart} · ${hh}:${mm}`;
   };
 
+  const buildQtyString = (rawQty: string): string => {
+    const trimmed = rawQty.trim();
+    if (!trimmed) return "";
+    const unitLabel = t.transfers.units[unit];
+    const num = parseFloat(trimmed.replace(",", "."));
+
+    // If lactose-free milk (950 ml per pack) is measured in pieces, append volume!
+    if (
+      selectedTag?.packMl &&
+      unit === "pcs" &&
+      Number.isFinite(num) &&
+      num > 0
+    ) {
+      const totalMl = Math.round(num * selectedTag.packMl);
+      const volStr =
+        totalMl >= 1000
+          ? `${fmt(totalMl / 1000)} ${t.transfers.units.l}`
+          : `${totalMl} ${lang === "ro" ? "ml" : "мл"}`;
+      return `${trimmed} ${unitLabel} (${volStr})`;
+    }
+
+    // Avoid duplicating unit if user typed it manually
+    if (/[a-zA-Zа-яА-Я]/.test(trimmed)) {
+      return trimmed;
+    }
+    return `${trimmed} ${unitLabel}`;
+  };
+
   const handleAddItem = () => {
     const name = itemName.trim();
     if (!name) return;
     buzz();
-    setItems((prev) => [...prev, { name, qty: itemQty.trim() }]);
+    setItems((prev) => [...prev, { name, qty: buildQtyString(itemQty) }]);
     setItemName("");
     setItemQty("");
+    setSelectedTag(null);
   };
 
   const handleRemoveItem = (idx: number) => {
@@ -256,6 +311,12 @@ export default function TransfersTab() {
     toastTimer.current = setTimeout(() => setSavedToast(false), 1600);
   };
 
+  const categories: { id: TagCategory; label: string }[] = [
+    { id: "milk", label: t.transfers.catMilk },
+    { id: "cups", label: t.transfers.catCups },
+    { id: "flavor", label: t.transfers.catFlavor },
+  ];
+
   return (
     <>
       <section className="card tr-composer" style={{ marginTop: 0 }}>
@@ -307,6 +368,44 @@ export default function TransfersTab() {
           </button>
         </div>
 
+        <div className="tr-quick">
+          <div className="tr-cats" role="tablist">
+            {categories.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                role="tab"
+                className="tr-cat"
+                aria-selected={tagCat === c.id}
+                onClick={() => {
+                  buzz();
+                  setTagCat(c.id);
+                }}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="tr-quick-tags">
+            {visibleTags.map((tag) => {
+              const label = lang === "ro" ? tag.ro : tag.ru;
+              const isSelected = selectedTag?.id === tag.id;
+              return (
+                <button
+                  key={tag.id}
+                  type="button"
+                  className={`tr-qtag${isSelected ? " active" : ""}`}
+                  onClick={() => handlePickTag(tag)}
+                >
+                  {label}
+                  {tag.packMl && <small>950</small>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="tr-add">
           <input
             type="text"
@@ -314,7 +413,16 @@ export default function TransfersTab() {
             placeholder={t.transfers.itemPlaceholder}
             aria-label={t.transfers.itemPlaceholder}
             value={itemName}
-            onChange={(e) => setItemName(e.target.value)}
+            onChange={(e) => {
+              setItemName(e.target.value);
+              if (
+                selectedTag &&
+                e.target.value !==
+                  (lang === "ro" ? selectedTag.ro : selectedTag.ru)
+              ) {
+                setSelectedTag(null);
+              }
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
@@ -323,7 +431,9 @@ export default function TransfersTab() {
             }}
           />
           <input
+            ref={qtyInputRef}
             type="text"
+            inputMode="decimal"
             className="tr-qty"
             placeholder={t.transfers.qtyPlaceholder}
             aria-label={t.transfers.qtyPlaceholder}
@@ -344,6 +454,28 @@ export default function TransfersTab() {
           >
             +
           </button>
+        </div>
+
+        <div className="tr-units-row">
+          <div className="tr-units">
+            {UNIT_KEYS.map((u) => (
+              <button
+                key={u}
+                type="button"
+                className="tr-unit"
+                aria-pressed={unit === u}
+                onClick={() => {
+                  buzz();
+                  setUnit(u);
+                }}
+              >
+                {t.transfers.units[u]}
+              </button>
+            ))}
+          </div>
+          {selectedTag?.packMl && (
+            <span className="tr-pack-note">{t.transfers.packNote950}</span>
+          )}
         </div>
 
         {items.length > 0 && (

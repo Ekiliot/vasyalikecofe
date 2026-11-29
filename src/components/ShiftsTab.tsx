@@ -12,6 +12,7 @@ interface DayData {
   loc?: string;
   autoLoc?: boolean;
   autoRole?: boolean;
+  tips?: number;
   k: number[];
 }
 
@@ -23,6 +24,7 @@ interface ShiftsState {
   taxOn: boolean;
   lastLoc?: string;
   lastRole?: "n" | "s";
+  advances?: Record<string, number>;
   days: Record<string, DayData>;
 }
 
@@ -32,6 +34,7 @@ const DEFAULT_STATE: ShiftsState = {
   rs: 700,
   tax: 1600,
   taxOn: false,
+  advances: {},
   days: {},
 };
 
@@ -79,7 +82,14 @@ export default function ShiftsTab() {
           tax: raw.tax ?? 1600,
           taxOn: !!raw.taxOn,
           lastLoc: typeof raw.lastLoc === "string" ? raw.lastLoc : undefined,
-          lastRole: raw.lastRole === "s" || raw.lastRole === "n" ? raw.lastRole : undefined,
+          lastRole:
+            raw.lastRole === "s" || raw.lastRole === "n"
+              ? raw.lastRole
+              : undefined,
+          advances:
+            raw.advances && typeof raw.advances === "object"
+              ? raw.advances
+              : {},
           days: raw.days,
         };
         setState(loaded);
@@ -104,6 +114,9 @@ export default function ShiftsTab() {
       // Ignore storage errors
     }
   }, [state, hydrated]);
+
+  const monthKey = `${curYear}-${String(curMonth + 1).padStart(2, "0")}`;
+  const advanceVal = state.advances?.[monthKey] ?? 0;
 
   const getD = (k: string): DayData => state.days[k] || EMPTY_DAY;
   const shareD = (d: DayData): number =>
@@ -155,6 +168,18 @@ export default function ShiftsTab() {
     }
   };
 
+  const handleAdvanceChange = (rawValue: string) => {
+    const clean = rawValue.replace(/\D/g, "").slice(0, 5);
+    const v = clean ? parseInt(clean, 10) : 0;
+    setState((prev) => ({
+      ...prev,
+      advances: {
+        ...(prev.advances || {}),
+        [monthKey]: v,
+      },
+    }));
+  };
+
   const handleAddKassa = () => {
     buzz();
     const v = parseFloat(kassaInput.replace(",", "."));
@@ -191,6 +216,7 @@ export default function ShiftsTab() {
   let tk = 0;
   let tr = 0;
   let tp = 0;
+  let tTips = 0;
   const locCounts: Record<string, number> = {};
 
   const calendarDays: {
@@ -209,14 +235,16 @@ export default function ShiftsTab() {
       if (d.loc) locCounts[d.loc] = (locCounts[d.loc] || 0) + 1;
       tr += rateD(d);
       tp += shareD(d);
+      tTips += d.tips || 0;
     }
     calendarDays.push({ dayNum: i, key: k, d });
   }
 
   const locSummary = Object.entries(locCounts).sort((a, b) => b[1] - a[1]);
 
-  const inc = tr + tp;
+  const inc = tr + tp + tTips;
   const tax = state.taxOn && cnt ? state.tax : 0;
+  const finalTotal = Math.max(0, inc - tax - advanceVal);
 
   const selectedDay = sel ? getD(sel) : EMPTY_DAY;
   let selHeading = "";
@@ -228,6 +256,7 @@ export default function ShiftsTab() {
 
   const dayRate = rateD(selectedDay);
   const dayShare = shareD(selectedDay);
+  const dayTips = selectedDay.tips || 0;
 
   return (
     <>
@@ -259,13 +288,18 @@ export default function ShiftsTab() {
 
         <div className="tot big">
           <div>
-            <span>{tax ? t.shifts.netIncome : t.shifts.monthIncome}</span>
-            <b>{fmtMoney(Math.max(0, inc - tax))}</b>
+            <span>
+              {tax || advanceVal > 0
+                ? t.shifts.netIncome
+                : t.shifts.monthIncome}
+            </span>
+            <b>{fmtMoney(finalTotal)}</b>
           </div>
           <p className="tot-meta">
             {t.shifts.pluralShifts(cnt)}
             {sen ? ` ${t.shifts.seniorShort(sen)}` : ""} · {t.shifts.cashShort}{" "}
             {fmtMoney(tk)}
+            {tTips > 0 ? ` · ${t.shifts.tipsRow} ${fmtMoney(tTips)}` : ""}
           </p>
         </div>
 
@@ -279,6 +313,9 @@ export default function ShiftsTab() {
                 fmtMoney(tp),
                 tax ? fmtMoney(tax) : null
               )}
+              {advanceVal > 0
+                ? ` · ${t.shifts.advanceRow} −${fmtMoney(advanceVal)}`
+                : ""}
             </span>
           </summary>
 
@@ -291,9 +328,17 @@ export default function ShiftsTab() {
               <span className="k">{t.shifts.pctRow}</span>
               <span className="v">{fmtMoney(tp)}</span>
             </div>
+            <div hidden={tTips <= 0}>
+              <span className="k">{t.shifts.tipsRow}</span>
+              <span className="v">+{fmtMoney(tTips)}</span>
+            </div>
             <div hidden={!tax}>
               <span className="k">{t.shifts.taxRow}</span>
               <span className="v">−{fmtMoney(tax)}</span>
+            </div>
+            <div hidden={advanceVal <= 0}>
+              <span className="k">{t.shifts.advanceRow}</span>
+              <span className="v">−{fmtMoney(advanceVal)}</span>
             </div>
             {locSummary.length > 0 && (
               <div className="msum-locs">
@@ -362,6 +407,20 @@ export default function ShiftsTab() {
                 inputMode="decimal"
                 value={inputs.tax}
                 onChange={(e) => handleSettingChange("tax", e.target.value)}
+              />
+              <span className="unit-cur">{cur}</span>
+            </div>
+
+            <label htmlFor="adv">{t.shifts.advanceLabel}</label>
+            <div className="f">
+              <input
+                id="adv"
+                type="text"
+                inputMode="numeric"
+                maxLength={5}
+                placeholder="0"
+                value={advanceVal ? String(advanceVal) : ""}
+                onChange={(e) => handleAdvanceChange(e.target.value)}
               />
               <span className="unit-cur">{cur}</span>
             </div>
@@ -561,26 +620,54 @@ export default function ShiftsTab() {
                     ))}
                   </div>
                 </div>
+
+                <div className="seg-inline">
+                  <label className="lbl-inline" htmlFor="day-tips">
+                    {t.shifts.tipsLabel}
+                  </label>
+                  <div className="tips-field">
+                    <input
+                      id="day-tips"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={5}
+                      placeholder="0"
+                      value={dayTips ? String(dayTips) : ""}
+                      onChange={(e) => {
+                        const clean = e.target.value
+                          .replace(/\D/g, "")
+                          .slice(0, 5);
+                        const v = clean ? parseInt(clean, 10) : 0;
+                        updateDay(sel, (d) => ({
+                          ...d,
+                          tips: v || undefined,
+                        }));
+                      }}
+                    />
+                    <span>{cur}</span>
+                  </div>
+                </div>
               </div>
 
               <div className="tot">
                 <div>
                   <span>{t.shifts.forShift}</span>
-                  <b>{fmtMoney(dayRate + dayShare)}</b>
+                  <b>{fmtMoney(dayRate + dayShare + dayTips)}</b>
                 </div>
                 <p className="tot-meta">
                   {t.shifts.shiftMeta(
                     fmtMoney(dayRate),
                     state.pct,
                     selectedDay.p,
-                    fmtMoney(dayShare)
+                    fmtMoney(dayShare),
+                    dayTips > 0 ? fmtMoney(dayTips) : null
                   )}
                 </p>
               </div>
             </>
           )}
 
-          {(selectedDay.w || selectedDay.k.length > 0) && (
+          {(selectedDay.w || selectedDay.k.length > 0 || dayTips > 0) && (
             <button
               className="chip wide ghost"
               type="button"

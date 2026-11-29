@@ -89,16 +89,21 @@ export interface Dict {
     detailsSummary: (tr: string, pct: number, tp: string, tax: string | null) => string;
     ratesRow: string;
     pctRow: string;
+    tipsRow: string;
     taxRow: string;
+    advanceRow: string;
     spotsRow: string;
     deductTax: string;
     regularShift: string;
     seniorShift: string;
     pctLabel: string;
     taxLabel: string;
+    advanceLabel: string;
     onShift: string;
     dayOff: string;
     cashPlaceholder: string;
+    tipsLabel: string;
+    tipsPlaceholder: string;
     addCashAria: string;
     deleteAria: string;
     spotLabel: string;
@@ -106,7 +111,7 @@ export interface Dict {
     seniorBtn: string;
     peopleLabel: string;
     forShift: string;
-    shiftMeta: (rate: string, pct: number, p: number, share: string) => string;
+    shiftMeta: (rate: string, pct: number, p: number, share: string, tips: string | null) => string;
     clearDay: string;
   };
   picker: {
@@ -126,6 +131,16 @@ export interface Dict {
     to: string;
     date: string;
     swapAria: string;
+    catMilk: string;
+    catCups: string;
+    catFlavor: string;
+    units: {
+      pcs: string;
+      l: string;
+      kg: string;
+      sleeve: string;
+    };
+    packNote950: string;
     itemPlaceholder: string;
     qtyPlaceholder: string;
     addAria: string;
@@ -284,16 +299,21 @@ const RU: Dict = {
       `Ставки ${tr} · ${pct}% — ${tp}${tax ? ` · Налог −${tax}` : ""}`,
     ratesRow: "Ставки за смены",
     pctRow: "Процент от кассы",
+    tipsRow: "Чаевые",
     taxRow: "Налоги",
+    advanceRow: "Аванс",
     spotsRow: "Точки",
     deductTax: "Вычитать налоги",
     regularShift: "Обычная смена",
     seniorShift: "Старший",
     pctLabel: "Процент от кассы",
     taxLabel: "Налоги за месяц",
+    advanceLabel: "Аванс за месяц",
     onShift: "На смене",
     dayOff: "Выходной",
     cashPlaceholder: "Касса, лей",
+    tipsLabel: "Чаевые",
+    tipsPlaceholder: "Чаевые, лей",
     addCashAria: "Добавить кассу",
     deleteAria: "Удалить",
     spotLabel: "Точка",
@@ -301,8 +321,8 @@ const RU: Dict = {
     seniorBtn: "Старший",
     peopleLabel: "Людей",
     forShift: "За смену",
-    shiftMeta: (rate, pct, p, share) =>
-      `Ставка ${rate} + ${pct}% на ${p} — ${share}`,
+    shiftMeta: (rate, pct, p, share, tips) =>
+      `Ставка ${rate} + ${pct}% на ${p} — ${share}${tips ? ` + чаевые ${tips}` : ""}`,
     clearDay: "Очистить день",
   },
   picker: {
@@ -322,6 +342,16 @@ const RU: Dict = {
     to: "Куда",
     date: "Дата",
     swapAria: "Поменять местами",
+    catMilk: "Молоко",
+    catCups: "Стаканы",
+    catFlavor: "Сиропы и соки",
+    units: {
+      pcs: "шт",
+      l: "л",
+      kg: "кг",
+      sleeve: "рукав",
+    },
+    packNote950: "1 уп. = 950 мл",
     itemPlaceholder: "Позиция (напр. Молоко)",
     qtyPlaceholder: "Кол-во",
     addAria: "Добавить позицию",
@@ -474,16 +504,21 @@ const RO: Dict = {
       `Tarife ${tr} · ${pct}% — ${tp}${tax ? ` · Taxe −${tax}` : ""}`,
     ratesRow: "Tarife pe ture",
     pctRow: "Procent din casă",
+    tipsRow: "Bacșiș",
     taxRow: "Taxe",
+    advanceRow: "Avans",
     spotsRow: "Puncte",
     deductTax: "Scade taxele",
     regularShift: "Tură obișnuită",
     seniorShift: "Senior",
     pctLabel: "Procent din casă",
     taxLabel: "Taxe lunare",
+    advanceLabel: "Avans lunar",
     onShift: "În tură",
     dayOff: "Liber",
     cashPlaceholder: "Casă, lei",
+    tipsLabel: "Bacșiș",
+    tipsPlaceholder: "Bacșiș, lei",
     addCashAria: "Adaugă casă",
     deleteAria: "Șterge",
     spotLabel: "Punct",
@@ -491,8 +526,8 @@ const RO: Dict = {
     seniorBtn: "Senior",
     peopleLabel: "Oameni",
     forShift: "Pe tură",
-    shiftMeta: (rate, pct, p, share) =>
-      `Tarif ${rate} + ${pct}% la ${p} — ${share}`,
+    shiftMeta: (rate, pct, p, share, tips) =>
+      `Tarif ${rate} + ${pct}% la ${p} — ${share}${tips ? ` + bacșiș ${tips}` : ""}`,
     clearDay: "Curăță ziua",
   },
   picker: {
@@ -512,6 +547,16 @@ const RO: Dict = {
     to: "Către",
     date: "Data",
     swapAria: "Inversează punctele",
+    catMilk: "Lapte",
+    catCups: "Pahare",
+    catFlavor: "Siropuri & sucuri",
+    units: {
+      pcs: "buc",
+      l: "l",
+      kg: "kg",
+      sleeve: "tub",
+    },
+    packNote950: "1 buc. = 950 ml",
     itemPlaceholder: "Poziție (ex. Lapte)",
     qtyPlaceholder: "Cant.",
     addAria: "Adaugă poziție",
