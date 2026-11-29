@@ -149,7 +149,7 @@ const RU: Dict = {
     calc: "Калькулятор",
     menu: "Рецепты",
     shifts: "Смены",
-    transfers: "Перемещ.",
+    transfers: "Перемещения",
   },
   calc: {
     grossLabel: "Вес бутылки с заготовкой",

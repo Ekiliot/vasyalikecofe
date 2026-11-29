@@ -11,6 +11,50 @@ import { buzz } from "@/lib/utils";
 
 type TabId = "calc" | "menu" | "shifts" | "transfers";
 
+const TAB_ORDER: TabId[] = ["calc", "menu", "shifts", "transfers"];
+
+function TabIcon({ id }: { id: TabId }) {
+  switch (id) {
+    case "calc":
+      return (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="4" y="3" width="16" height="18" rx="3" />
+          <line x1="8" y1="8" x2="16" y2="8" />
+          <circle cx="9" cy="13" r="1" fill="currentColor" stroke="none" />
+          <circle cx="15" cy="13" r="1" fill="currentColor" stroke="none" />
+          <circle cx="9" cy="17" r="1" fill="currentColor" stroke="none" />
+          <circle cx="15" cy="17" r="1" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case "menu":
+      return (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 8h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V8Z" />
+          <path d="M16 9h2a2.5 2.5 0 0 1 0 5h-2" />
+          <line x1="4" y1="21" x2="18" y2="21" />
+        </svg>
+      );
+    case "shifts":
+      return (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="5" width="18" height="16" rx="3" />
+          <line x1="3" y1="10" x2="21" y2="10" />
+          <line x1="8" y1="3" x2="8" y2="7" />
+          <line x1="16" y1="3" x2="16" y2="7" />
+        </svg>
+      );
+    case "transfers":
+      return (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M7 7h12l-3-3" />
+          <path d="M17 17H5l3 3" />
+          <path d="M16 10l3-3" />
+          <path d="M8 14l-3 3" />
+        </svg>
+      );
+  }
+}
+
 function AppShellInner() {
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<TabId>("calc");
@@ -48,11 +92,18 @@ function AppShellInner() {
     { id: "transfers", label: t.tabs.transfers },
   ];
 
+  const activeIdx = TAB_ORDER.indexOf(activeTab);
+
   return (
     <main>
       <BrandHeader />
 
       <nav className="tabs" role="tablist">
+        <span
+          className="tab-pill"
+          aria-hidden="true"
+          style={{ transform: `translateX(${activeIdx * 100}%)` }}
+        />
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -62,7 +113,8 @@ function AppShellInner() {
             aria-selected={activeTab === tab.id}
             onClick={() => selectTab(tab.id)}
           >
-            {tab.label}
+            <TabIcon id={tab.id} />
+            <span>{tab.label}</span>
           </button>
         ))}
       </nav>
