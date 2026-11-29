@@ -524,18 +524,21 @@ const DICTS: Record<Lang, Dict> = { ru: RU, ro: RO };
 
 interface I18nCtx {
   lang: Lang;
+  langTick: number;
   setLang: (lang: Lang) => void;
   t: Dict;
 }
 
 const I18nContext = createContext<I18nCtx>({
   lang: "ru",
+  langTick: 0,
   setLang: () => {},
   t: RU,
 });
 
 export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Lang>("ru");
+  const [langTick, setLangTick] = useState(0);
 
   useEffect(() => {
     try {
@@ -550,7 +553,9 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setLang = (next: Lang) => {
+    if (next === lang) return;
     setLangState(next);
+    setLangTick((n) => n + 1);
     document.documentElement.lang = next;
     try {
       localStorage.setItem("like_lang", next);
@@ -560,7 +565,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <I18nContext.Provider value={{ lang, setLang, t: DICTS[lang] }}>
+    <I18nContext.Provider value={{ lang, langTick, setLang, t: DICTS[lang] }}>
       {children}
     </I18nContext.Provider>
   );

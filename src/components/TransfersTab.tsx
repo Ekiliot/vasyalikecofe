@@ -34,7 +34,9 @@ function getFrequentRecentLocation(): string | undefined {
       cutoff.setDate(cutoff.getDate() - 30);
       const cutoffKey = ymd(cutoff);
 
-      const pickBest = (entries: [string, { w?: boolean; loc?: string }][]) => {
+      const pickBest = (
+        entries: [string, { w?: boolean; loc?: string }][]
+      ) => {
         const stats: Record<string, { count: number; latest: string }> = {};
         for (const [key, d] of entries) {
           if (!d || !d.w || !d.loc) continue;
@@ -70,6 +72,15 @@ function getFrequentRecentLocation(): string | undefined {
   return undefined;
 }
 
+function CopyIcon() {
+  return (
+    <svg className="tr-ico" viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </svg>
+  );
+}
+
 export default function TransfersTab() {
   const { t } = useI18n();
   const [fromLoc, setFromLoc] = useState<string | undefined>(undefined);
@@ -82,9 +93,11 @@ export default function TransfersTab() {
   const [history, setHistory] = useState<TransferRecord[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [savedToast, setSavedToast] = useState(false);
+  const [swapSpin, setSwapSpin] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const swapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const todayStr = ymd(new Date());
@@ -117,6 +130,7 @@ export default function TransfersTab() {
     return () => {
       if (toastTimer.current) clearTimeout(toastTimer.current);
       if (copyTimer.current) clearTimeout(copyTimer.current);
+      if (swapTimer.current) clearTimeout(swapTimer.current);
     };
   }, []);
 
@@ -160,7 +174,7 @@ export default function TransfersTab() {
     const d = new Date(rec.ts);
     const hh = String(d.getHours()).padStart(2, "0");
     const mm = String(d.getMinutes()).padStart(2, "0");
-    return `${datePart}, ${hh}:${mm}`;
+    return `${datePart} · ${hh}:${mm}`;
   };
 
   const handleAddItem = () => {
@@ -183,6 +197,9 @@ export default function TransfersTab() {
     setFromLoc(toLoc);
     setToLoc(prevFrom);
     setAutoFrom(false);
+    setSwapSpin(true);
+    if (swapTimer.current) clearTimeout(swapTimer.current);
+    swapTimer.current = setTimeout(() => setSwapSpin(false), 320);
   };
 
   const formatTransferText = (
@@ -241,45 +258,53 @@ export default function TransfersTab() {
 
   return (
     <>
-      <section className="card" style={{ marginTop: 0 }}>
-        <h2>{t.transfers.title}</h2>
+      <section className="card tr-composer" style={{ marginTop: 0 }}>
+        <div className="tr-head">
+          <h2>{t.transfers.title}</h2>
+          <div className="tr-date-inline">
+            <DatePicker value={transferDate} onChange={setTransferDate} />
+          </div>
+        </div>
 
-        <div className="tr-route">
-          <div className="tr-loc">
-            <span className="lbl-inline">{t.transfers.from}</span>
-            <LocationPicker
-              value={fromLoc}
-              autoFilled={Boolean(autoFrom && fromLoc)}
-              onChange={(loc) => {
-                setFromLoc(loc);
-                setAutoFrom(false);
-              }}
-              title={t.transfers.from}
-            />
+        <div className="tr-route-box">
+          <div className="tr-rail" aria-hidden="true">
+            <span className="tr-dot from" />
+            <span className="tr-dash" />
+            <span className="tr-dot to" />
+          </div>
+
+          <div className="tr-fields">
+            <div className="tr-field">
+              <span className="tr-field-lbl">{t.transfers.from}</span>
+              <LocationPicker
+                value={fromLoc}
+                autoFilled={Boolean(autoFrom && fromLoc)}
+                onChange={(loc) => {
+                  setFromLoc(loc);
+                  setAutoFrom(false);
+                }}
+                title={t.transfers.from}
+              />
+            </div>
+
+            <div className="tr-field">
+              <span className="tr-field-lbl">{t.transfers.to}</span>
+              <LocationPicker
+                value={toLoc}
+                onChange={setToLoc}
+                title={t.transfers.to}
+              />
+            </div>
           </div>
 
           <button
             type="button"
-            className="chip tr-swap"
+            className={`tr-swap-btn${swapSpin ? " spin" : ""}`}
             aria-label={t.transfers.swapAria}
             onClick={handleSwap}
           >
             ⇅
           </button>
-
-          <div className="tr-loc">
-            <span className="lbl-inline">{t.transfers.to}</span>
-            <LocationPicker
-              value={toLoc}
-              onChange={setToLoc}
-              title={t.transfers.to}
-            />
-          </div>
-
-          <div className="tr-loc">
-            <span className="lbl-inline">{t.transfers.date}</span>
-            <DatePicker value={transferDate} onChange={setTransferDate} />
-          </div>
         </div>
 
         <div className="tr-add">
@@ -322,13 +347,11 @@ export default function TransfersTab() {
         </div>
 
         {items.length > 0 && (
-          <ul className="kl">
+          <ul className="tr-items">
             {items.map((it, idx) => (
-              <li key={idx}>
-                <span>
-                  {it.name}
-                  {it.qty ? <b className="tr-item-qty"> — {it.qty}</b> : null}
-                </span>
+              <li key={idx} className="tr-item-row">
+                <span className="tr-item-name">{it.name}</span>
+                {it.qty && <span className="tr-qty-pill">{it.qty}</span>}
                 <button
                   type="button"
                   className="chip del"
@@ -349,7 +372,14 @@ export default function TransfersTab() {
             disabled={!canSubmit && copiedId !== "current"}
             onClick={handleCopyCurrent}
           >
-            {copiedId === "current" ? t.transfers.copied : t.transfers.copy}
+            {copiedId === "current" ? (
+              t.transfers.copied
+            ) : (
+              <>
+                <CopyIcon />
+                <span>{t.transfers.copy}</span>
+              </>
+            )}
           </button>
           <button
             type="button"
@@ -363,7 +393,7 @@ export default function TransfersTab() {
       </section>
 
       <section className="card">
-        <details>
+        <details open={history.length > 0 && history.length <= 5}>
           <summary>
             <span className="t">{t.transfers.historyTitle}</span>
             <span className="sum">
@@ -375,58 +405,67 @@ export default function TransfersTab() {
 
           {history.length > 0 ? (
             <>
-              <ul className="hist-list">
+              <div className="tr-hist-cards">
                 {history.map((rec) => (
-                  <li key={rec.id} className="hist-item tr-hist-item">
-                    <div className="hist-info">
-                      <span className="hist-main">
-                        <b>{rec.from}</b> → <b>{rec.to}</b>
-                      </span>
-                      <span className="hist-meta">{formatRecordMeta(rec)}</span>
-                      <span className="tr-hist-items">
-                        {rec.items
-                          .map((it) =>
-                            it.qty ? `${it.name} (${it.qty})` : it.name
-                          )
-                          .join(" · ")}
-                      </span>
+                  <article key={rec.id} className="tr-hist-card">
+                    <div className="tr-hist-top">
+                      <div className="tr-hist-route">
+                        <span className="tr-spot">{rec.from}</span>
+                        <span className="tr-arrow" aria-hidden="true">
+                          →
+                        </span>
+                        <span className="tr-spot">{rec.to}</span>
+                      </div>
+                      <div className="tr-hist-btns">
+                        <button
+                          type="button"
+                          className={`tr-mini-btn${
+                            copiedId === rec.id ? " copied" : ""
+                          }`}
+                          aria-label={t.transfers.copy}
+                          onClick={() =>
+                            copyText(
+                              formatTransferText(
+                                rec.from,
+                                rec.to,
+                                rec.items,
+                                rec.date
+                              ),
+                              rec.id
+                            )
+                          }
+                        >
+                          {copiedId === rec.id ? "✓" : <CopyIcon />}
+                        </button>
+                        <button
+                          type="button"
+                          className="tr-mini-btn"
+                          aria-label={t.shifts.deleteAria}
+                          onClick={() => {
+                            buzz();
+                            setHistory((prev) =>
+                              prev.filter((h) => h.id !== rec.id)
+                            );
+                          }}
+                        >
+                          ×
+                        </button>
+                      </div>
                     </div>
-                    <div className="tr-hist-btns">
-                      <button
-                        type="button"
-                        className="chip del"
-                        aria-label={t.transfers.copy}
-                        onClick={() =>
-                          copyText(
-                            formatTransferText(
-                              rec.from,
-                              rec.to,
-                              rec.items,
-                              rec.date
-                            ),
-                            rec.id
-                          )
-                        }
-                      >
-                        {copiedId === rec.id ? "✓" : "⎘"}
-                      </button>
-                      <button
-                        type="button"
-                        className="chip del"
-                        aria-label={t.shifts.deleteAria}
-                        onClick={() => {
-                          buzz();
-                          setHistory((prev) =>
-                            prev.filter((h) => h.id !== rec.id)
-                          );
-                        }}
-                      >
-                        ×
-                      </button>
+
+                    <div className="tr-hist-date">{formatRecordMeta(rec)}</div>
+
+                    <div className="tr-tags">
+                      {rec.items.map((it, i) => (
+                        <span key={i} className="tr-tag">
+                          {it.name}
+                          {it.qty && <b>{it.qty}</b>}
+                        </span>
+                      ))}
                     </div>
-                  </li>
+                  </article>
                 ))}
-              </ul>
+              </div>
               <button
                 type="button"
                 className="btn"

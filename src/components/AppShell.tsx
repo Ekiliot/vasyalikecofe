@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import BrandHeader from "./BrandHeader";
 import CalculatorTab from "./CalculatorTab";
 import MenuTab from "./MenuTab";
@@ -56,8 +56,20 @@ function TabIcon({ id }: { id: TabId }) {
 }
 
 function AppShellInner() {
-  const { t } = useI18n();
+  const { t, langTick } = useI18n();
   const [activeTab, setActiveTab] = useState<TabId>("calc");
+  const mainRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (langTick === 0) return;
+    const el = mainRef.current;
+    if (!el) return;
+    el.classList.remove("lang-swap");
+    void el.offsetWidth;
+    el.classList.add("lang-swap");
+    const tmr = setTimeout(() => el.classList.remove("lang-swap"), 340);
+    return () => clearTimeout(tmr);
+  }, [langTick]);
 
   useEffect(() => {
     try {
@@ -95,7 +107,7 @@ function AppShellInner() {
   const activeIdx = TAB_ORDER.indexOf(activeTab);
 
   return (
-    <main>
+    <main ref={mainRef}>
       <BrandHeader />
 
       <nav className="tabs" role="tablist">
