@@ -2,8 +2,8 @@ export function fmt(n: number): string {
   return n.toLocaleString("ru-RU", { maximumFractionDigits: 1 });
 }
 
-export function money(n: number): string {
-  return n.toLocaleString("ru-RU", { maximumFractionDigits: 2 }) + " лей";
+export function money(n: number, currency = "лей"): string {
+  return n.toLocaleString("ru-RU", { maximumFractionDigits: 2 }) + " " + currency;
 }
 
 export function parseNum(value: string): number | null {

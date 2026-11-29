@@ -2,11 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LOCATIONS } from "@/data/locations";
+import { useI18n } from "@/lib/i18n";
 import { buzz } from "@/lib/utils";
 
 interface LocationPickerProps {
   value?: string;
   onChange: (value: string | undefined) => void;
+  title?: string;
+  placeholder?: string;
 }
 
 const ITEM_HEIGHT = 44;
@@ -14,7 +17,10 @@ const ITEM_HEIGHT = 44;
 export default function LocationPicker({
   value,
   onChange,
+  title,
+  placeholder,
 }: LocationPickerProps) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState<string>(value || "");
@@ -120,7 +126,7 @@ export default function LocationPicker({
         aria-expanded={open}
       >
         <span className={value ? "picker-val" : "picker-ph"}>
-          {value || "Выбрать точку"}
+          {value || placeholder || t.picker.choose}
         </span>
         <span className="picker-chev" aria-hidden="true">
           ›
@@ -132,7 +138,7 @@ export default function LocationPicker({
           className="sheet-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="Выбор точки"
+          aria-label={title || t.picker.title}
           onClick={(e) => {
             if (e.target === e.currentTarget) setOpen(false);
           }}
@@ -144,23 +150,23 @@ export default function LocationPicker({
                 className="sheet-act ghost"
                 onClick={value ? handleClear : () => setOpen(false)}
               >
-                {value ? "Сбросить" : "Отмена"}
+                {value ? t.picker.reset : t.picker.cancel}
               </button>
-              <strong>Точка</strong>
+              <strong>{title || t.picker.title}</strong>
               <button
                 type="button"
                 className="sheet-act done"
                 onClick={handleConfirm}
               >
-                Готово
+                {t.picker.done}
               </button>
             </div>
 
             <div className="search-box">
               <input
                 type="text"
-                placeholder="Поиск точки..."
-                aria-label="Поиск точки"
+                placeholder={t.picker.searchPlaceholder}
+                aria-label={t.picker.searchPlaceholder}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -168,7 +174,7 @@ export default function LocationPicker({
                 <button
                   type="button"
                   className="search-clr"
-                  aria-label="Очистить поиск"
+                  aria-label={t.picker.clearSearch}
                   onClick={() => setQuery("")}
                 >
                   ×
@@ -196,7 +202,7 @@ export default function LocationPicker({
                         className={`wheel-item${isSelected ? " active" : ""}`}
                         onClick={() => scrollToIndex(idx)}
                       >
-                        {loc || "Не выбрана"}
+                        {loc || t.picker.none}
                       </button>
                     );
                   })}
@@ -204,7 +210,7 @@ export default function LocationPicker({
                 </div>
               </div>
             ) : (
-              <p className="wheel-empty">Ничего не найдено</p>
+              <p className="wheel-empty">{t.picker.empty}</p>
             )}
           </div>
         </div>

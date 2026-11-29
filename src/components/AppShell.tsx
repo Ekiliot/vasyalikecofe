@@ -5,23 +5,25 @@ import BrandHeader from "./BrandHeader";
 import CalculatorTab from "./CalculatorTab";
 import MenuTab from "./MenuTab";
 import ShiftsTab from "./ShiftsTab";
+import TransfersTab from "./TransfersTab";
+import { I18nProvider, useI18n } from "@/lib/i18n";
 import { buzz } from "@/lib/utils";
 
-type TabId = "calc" | "menu" | "shifts";
+type TabId = "calc" | "menu" | "shifts" | "transfers";
 
-const TABS: { id: TabId; label: string }[] = [
-  { id: "calc", label: "Калькулятор" },
-  { id: "menu", label: "Новые рецепты" },
-  { id: "shifts", label: "Смены" },
-];
-
-export default function AppShell() {
+function AppShellInner() {
+  const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<TabId>("calc");
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem("halva_tab");
-      if (saved === "calc" || saved === "menu" || saved === "shifts") {
+      if (
+        saved === "calc" ||
+        saved === "menu" ||
+        saved === "shifts" ||
+        saved === "transfers"
+      ) {
         setActiveTab(saved);
       }
     } catch {
@@ -39,21 +41,28 @@ export default function AppShell() {
     }
   };
 
+  const tabs: { id: TabId; label: string }[] = [
+    { id: "calc", label: t.tabs.calc },
+    { id: "menu", label: t.tabs.menu },
+    { id: "shifts", label: t.tabs.shifts },
+    { id: "transfers", label: t.tabs.transfers },
+  ];
+
   return (
     <main>
       <BrandHeader />
 
       <nav className="tabs" role="tablist">
-        {TABS.map((t) => (
+        {tabs.map((tab) => (
           <button
-            key={t.id}
+            key={tab.id}
             className="tab"
             role="tab"
             type="button"
-            aria-selected={activeTab === t.id}
-            onClick={() => selectTab(t.id)}
+            aria-selected={activeTab === tab.id}
+            onClick={() => selectTab(tab.id)}
           >
-            {t.label}
+            {tab.label}
           </button>
         ))}
       </nav>
@@ -84,6 +93,25 @@ export default function AppShell() {
       >
         <ShiftsTab />
       </div>
+
+      <div
+        id="tab-transfers"
+        className="panel"
+        role="tabpanel"
+        hidden={activeTab !== "transfers"}
+      >
+        <TransfersTab />
+      </div>
+
+      <footer className="foot">{t.footer}</footer>
     </main>
+  );
+}
+
+export default function AppShell() {
+  return (
+    <I18nProvider>
+      <AppShellInner />
+    </I18nProvider>
   );
 }

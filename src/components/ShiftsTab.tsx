@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import LocationPicker from "./LocationPicker";
+import { useI18n } from "@/lib/i18n";
 import { buzz, money, ymd } from "@/lib/utils";
 
 interface DayData {
@@ -30,56 +31,17 @@ const DEFAULT_STATE: ShiftsState = {
   days: {},
 };
 
-const MN = [
-  "Январь",
-  "Февраль",
-  "Март",
-  "Апрель",
-  "Май",
-  "Июнь",
-  "Июль",
-  "Август",
-  "Сентябрь",
-  "Октябрь",
-  "Ноябрь",
-  "Декабрь",
-];
-
-const MG = [
-  "января",
-  "февраля",
-  "марта",
-  "апреля",
-  "мая",
-  "июня",
-  "июля",
-  "августа",
-  "сентября",
-  "октября",
-  "ноября",
-  "декабря",
-];
-
-const WD_SHORT = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
-const WD_MINI = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
-
 const EMPTY_DAY: DayData = { w: false, p: 2, k: [] };
 
 function sumD(d: DayData): number {
   return d.k.reduce((a, b) => a + b, 0);
 }
 
-function pluralShifts(n: number): string {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return `${n} смена`;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
-    return `${n} смены`;
-  }
-  return `${n} смен`;
-}
-
 export default function ShiftsTab() {
+  const { t } = useI18n();
+  const cur = t.shifts.currency;
+  const fmtMoney = (n: number) => money(n, cur);
+
   const [state, setState] = useState<ShiftsState>(DEFAULT_STATE);
   const [inputs, setInputs] = useState({
     rn: String(DEFAULT_STATE.rn),
@@ -229,8 +191,8 @@ export default function ShiftsTab() {
   let selHeading = "";
   if (sel) {
     const [y, m, dd] = sel.split("-").map(Number);
-    const wd = WD_MINI[new Date(y, m - 1, dd).getDay()];
-    selHeading = `${dd} ${MG[m - 1]}, ${wd}`;
+    const wd = t.shifts.wdMini[new Date(y, m - 1, dd).getDay()];
+    selHeading = `${dd} ${t.shifts.monthsGen[m - 1]}, ${wd}`;
   }
 
   const dayRate = rateD(selectedDay);
@@ -243,18 +205,18 @@ export default function ShiftsTab() {
           <button
             className="nav"
             type="button"
-            aria-label="Предыдущий месяц"
+            aria-label={t.shifts.prevMonth}
             onClick={prevMonth}
           >
             ‹
           </button>
           <strong>
-            {MN[curMonth]} {curYear}
+            {t.shifts.months[curMonth]} {curYear}
           </strong>
           <button
             className="nav"
             type="button"
-            aria-label="Следующий месяц"
+            aria-label={t.shifts.nextMonth}
             onClick={nextMonth}
           >
             ›
@@ -263,40 +225,45 @@ export default function ShiftsTab() {
 
         <div className="tot big">
           <div>
-            <span>{tax ? "На руки" : "Доход за месяц"}</span>
-            <b>{money(Math.max(0, inc - tax))}</b>
+            <span>{tax ? t.shifts.netIncome : t.shifts.monthIncome}</span>
+            <b>{fmtMoney(Math.max(0, inc - tax))}</b>
           </div>
           <p className="tot-meta">
-            {pluralShifts(cnt)}
-            {sen ? ` (ст. ${sen})` : ""} · Касса {money(tk)}
+            {t.shifts.pluralShifts(cnt)}
+            {sen ? ` ${t.shifts.seniorShort(sen)}` : ""} · {t.shifts.cashShort}{" "}
+            {fmtMoney(tk)}
           </p>
         </div>
 
         <details style={{ marginTop: 12 }}>
           <summary>
-            <span className="t">Детали и ставки</span>
+            <span className="t">{t.shifts.detailsTitle}</span>
             <span className="sum">
-              Ставки {money(tr)} · {state.pct}% — {money(tp)}
-              {tax ? ` · Налог −${money(tax)}` : ""}
+              {t.shifts.detailsSummary(
+                fmtMoney(tr),
+                state.pct,
+                fmtMoney(tp),
+                tax ? fmtMoney(tax) : null
+              )}
             </span>
           </summary>
 
           <div className="msum">
             <div>
-              <span className="k">Ставки за смены</span>
-              <span className="v">{money(tr)}</span>
+              <span className="k">{t.shifts.ratesRow}</span>
+              <span className="v">{fmtMoney(tr)}</span>
             </div>
             <div>
-              <span className="k">Процент от кассы</span>
-              <span className="v">{money(tp)}</span>
+              <span className="k">{t.shifts.pctRow}</span>
+              <span className="v">{fmtMoney(tp)}</span>
             </div>
             <div hidden={!tax}>
-              <span className="k">Налоги</span>
-              <span className="v">−{money(tax)}</span>
+              <span className="k">{t.shifts.taxRow}</span>
+              <span className="v">−{fmtMoney(tax)}</span>
             </div>
             {locSummary.length > 0 && (
               <div className="msum-locs">
-                <span className="k">Точки</span>
+                <span className="k">{t.shifts.spotsRow}</span>
                 <span className="v-locs">
                   {locSummary.map(([name, c]) => `${name} ×${c}`).join(" · ")}
                 </span>
@@ -313,11 +280,11 @@ export default function ShiftsTab() {
               setState((prev) => ({ ...prev, taxOn: !prev.taxOn }));
             }}
           >
-            Вычитать налоги
+            {t.shifts.deductTax}
           </button>
 
           <div className="set">
-            <label htmlFor="rn">Обычная смена</label>
+            <label htmlFor="rn">{t.shifts.regularShift}</label>
             <div className="f">
               <input
                 id="rn"
@@ -326,10 +293,10 @@ export default function ShiftsTab() {
                 value={inputs.rn}
                 onChange={(e) => handleSettingChange("rn", e.target.value)}
               />
-              <span style={{ width: 30 }}>лей</span>
+              <span style={{ width: 30 }}>{cur}</span>
             </div>
 
-            <label htmlFor="rs">Старший</label>
+            <label htmlFor="rs">{t.shifts.seniorShift}</label>
             <div className="f">
               <input
                 id="rs"
@@ -338,10 +305,10 @@ export default function ShiftsTab() {
                 value={inputs.rs}
                 onChange={(e) => handleSettingChange("rs", e.target.value)}
               />
-              <span style={{ width: 30 }}>лей</span>
+              <span style={{ width: 30 }}>{cur}</span>
             </div>
 
-            <label htmlFor="pct">Процент от кассы</label>
+            <label htmlFor="pct">{t.shifts.pctLabel}</label>
             <div className="f">
               <input
                 id="pct"
@@ -353,7 +320,7 @@ export default function ShiftsTab() {
               <span style={{ width: 30 }}>%</span>
             </div>
 
-            <label htmlFor="tax">Налоги за месяц</label>
+            <label htmlFor="tax">{t.shifts.taxLabel}</label>
             <div className="f">
               <input
                 id="tax"
@@ -362,7 +329,7 @@ export default function ShiftsTab() {
                 value={inputs.tax}
                 onChange={(e) => handleSettingChange("tax", e.target.value)}
               />
-              <span style={{ width: 30 }}>лей</span>
+              <span style={{ width: 30 }}>{cur}</span>
             </div>
           </div>
         </details>
@@ -370,7 +337,7 @@ export default function ShiftsTab() {
 
       <section className="card">
         <div className="cal">
-          {WD_SHORT.map((w) => (
+          {t.shifts.wdShort.map((w) => (
             <div className="wd" key={w}>
               {w}
             </div>
@@ -410,7 +377,7 @@ export default function ShiftsTab() {
                 updateDay(sel, (d) => ({ ...d, w: !d.w }));
               }}
             >
-              {selectedDay.w ? "На смене" : "Выходной"}
+              {selectedDay.w ? t.shifts.onShift : t.shifts.dayOff}
             </button>
           </div>
 
@@ -419,8 +386,8 @@ export default function ShiftsTab() {
               type="text"
               inputMode="numeric"
               maxLength={5}
-              placeholder="Касса, лей"
-              aria-label="Сумма кассы"
+              placeholder={t.shifts.cashPlaceholder}
+              aria-label={t.shifts.cashPlaceholder}
               value={kassaInput}
               onChange={(e) =>
                 setKassaInput(e.target.value.replace(/\D/g, "").slice(0, 5))
@@ -435,7 +402,7 @@ export default function ShiftsTab() {
             <button
               className="chip plus"
               type="button"
-              aria-label="Добавить кассу"
+              aria-label={t.shifts.addCashAria}
               onClick={handleAddKassa}
             >
               +
@@ -446,11 +413,11 @@ export default function ShiftsTab() {
             <ul className="kl">
               {selectedDay.k.map((v, i) => (
                 <li key={i}>
-                  <span>{money(v)}</span>
+                  <span>{fmtMoney(v)}</span>
                   <button
                     className="chip del"
                     type="button"
-                    aria-label="Удалить"
+                    aria-label={t.shifts.deleteAria}
                     onClick={() => {
                       buzz();
                       updateDay(sel, (d) => {
@@ -471,7 +438,7 @@ export default function ShiftsTab() {
             <>
               <div className="ed-opts">
                 <div className="seg-inline">
-                  <span className="lbl-inline">Точка</span>
+                  <span className="lbl-inline">{t.shifts.spotLabel}</span>
                   <LocationPicker
                     value={selectedDay.loc}
                     onChange={(loc) =>
@@ -493,7 +460,7 @@ export default function ShiftsTab() {
                       updateDay(sel, (d) => ({ ...d, t: "n" }));
                     }}
                   >
-                    Обычная
+                    {t.shifts.regularBtn}
                   </button>
                   <button
                     className="chip"
@@ -504,12 +471,12 @@ export default function ShiftsTab() {
                       updateDay(sel, (d) => ({ ...d, t: "s" }));
                     }}
                   >
-                    Старший
+                    {t.shifts.seniorBtn}
                   </button>
                 </div>
 
                 <div className="seg-inline">
-                  <span className="lbl-inline">Людей</span>
+                  <span className="lbl-inline">{t.shifts.peopleLabel}</span>
                   <div className="seg">
                     {[1, 2, 3, 4].map((x) => (
                       <button
@@ -531,12 +498,16 @@ export default function ShiftsTab() {
 
               <div className="tot">
                 <div>
-                  <span>За смену</span>
-                  <b>{money(dayRate + dayShare)}</b>
+                  <span>{t.shifts.forShift}</span>
+                  <b>{fmtMoney(dayRate + dayShare)}</b>
                 </div>
                 <p className="tot-meta">
-                  Ставка {money(dayRate)} + {state.pct}% на {selectedDay.p} —{" "}
-                  {money(dayShare)}
+                  {t.shifts.shiftMeta(
+                    fmtMoney(dayRate),
+                    state.pct,
+                    selectedDay.p,
+                    fmtMoney(dayShare)
+                  )}
                 </p>
               </div>
             </>
@@ -551,7 +522,7 @@ export default function ShiftsTab() {
                 updateDay(sel, () => null);
               }}
             >
-              Очистить день
+              {t.shifts.clearDay}
             </button>
           )}
         </section>

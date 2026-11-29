@@ -2,8 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { RECIPES } from "@/data/recipes";
+import { useI18n } from "@/lib/i18n";
 
 export default function MenuTab() {
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
 
   const filtered = useMemo(() => {
@@ -18,12 +20,12 @@ export default function MenuTab() {
 
   return (
     <>
-      <h2>Сезонное меню</h2>
+      <h2>{t.menu.title}</h2>
       <div className="search-box" style={{ marginTop: 10 }}>
         <input
           type="text"
-          placeholder="Поиск рецепта или ингредиента..."
-          aria-label="Поиск рецепта или ингредиента"
+          placeholder={t.menu.searchPlaceholder}
+          aria-label={t.menu.searchPlaceholder}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -31,7 +33,7 @@ export default function MenuTab() {
           <button
             type="button"
             className="search-clr"
-            aria-label="Очистить поиск"
+            aria-label={t.picker.clearSearch}
             onClick={() => setQuery("")}
           >
             ×
@@ -55,13 +57,13 @@ export default function MenuTab() {
                 ))}
               </ul>
               <p className="how">
-                <b>Способ.</b> {recipe.how}
+                <b>{t.menu.methodLabel}</b> {recipe.how}
               </p>
             </details>
           ))}
         </div>
       ) : (
-        <p className="empty-msg">Ничего не найдено</p>
+        <p className="empty-msg">{t.menu.empty}</p>
       )}
     </>
   );

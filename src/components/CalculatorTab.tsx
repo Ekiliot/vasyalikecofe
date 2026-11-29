@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/lib/i18n";
 import { buzz, fmt, parseNum, ymd } from "@/lib/utils";
 
 interface Norms {
@@ -29,28 +30,6 @@ const DEFAULTS: Norms = {
 
 const NORM_KEYS: (keyof Norms)[] = ["tare", "unit", "halva", "syrup"];
 
-const MONTHS_SHORT = [
-  "янв",
-  "фев",
-  "мар",
-  "апр",
-  "мая",
-  "июн",
-  "июл",
-  "авг",
-  "сен",
-  "окт",
-  "ноя",
-  "дек",
-];
-
-function formatTs(ts: number): string {
-  const d = new Date(ts);
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
-  return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}, ${hh}:${mm}`;
-}
-
 function usePopOnChange(value: string | null) {
   const ref = useRef<HTMLDivElement>(null);
   const prev = useRef<string | null>(value);
@@ -70,6 +49,7 @@ function usePopOnChange(value: string | null) {
 }
 
 export default function CalculatorTab() {
+  const { t } = useI18n();
   const [gross, setGross] = useState("");
   const [norms, setNorms] = useState<Norms>(DEFAULTS);
   const [history, setHistory] = useState<WriteOffEntry[]>([]);
@@ -125,6 +105,13 @@ export default function CalculatorTab() {
     }
   }, [history, hydrated]);
 
+  const formatTs = (ts: number) => {
+    const d = new Date(ts);
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    return `${d.getDate()} ${t.shifts.monthsShort[d.getMonth()]}, ${hh}:${mm}`;
+  };
+
   const grossNum = parseNum(gross);
   const tareNum = parseNum(norms.tare) ?? 0;
   const unitNum = parseNum(norms.unit);
@@ -146,7 +133,7 @@ export default function CalculatorTab() {
     const net = grossNum - tareNum;
     if (net < 0) {
       noteWarn = true;
-      noteText = "Вес меньше тары — проверьте число.";
+      noteText = t.calc.lessThanTare;
     } else {
       const preps = net / unitNum;
       netVal = net;
@@ -158,7 +145,7 @@ export default function CalculatorTab() {
       halvaOutStr = fmt(halvaOutVal);
       syrupOutStr = fmt(syrupOutVal);
       if (Math.abs(preps - Math.round(preps)) > 0.001) {
-        noteText = `Чистый вес не кратен ${fmt(unitNum)} г — расчёт пропорциональный. Целых заготовок: ${Math.floor(preps)}.`;
+        noteText = t.calc.notMultiple(fmt(unitNum), Math.floor(preps));
       }
     }
   }
@@ -226,10 +213,12 @@ export default function CalculatorTab() {
     { halva: 0, syrup: 0, count: 0 }
   );
 
+  const g = t.calc.unitG;
+
   return (
     <>
       <section className="lcd">
-        <label htmlFor="gross">Вес бутылки с заготовкой</label>
+        <label htmlFor="gross">{t.calc.grossLabel}</label>
         <div className="read">
           <input
             id="gross"
@@ -243,17 +232,17 @@ export default function CalculatorTab() {
               setGross(e.target.value.replace(/\D/g, "").slice(0, 3))
             }
           />
-          <span>г</span>
+          <span>{g}</span>
         </div>
       </section>
 
       <section className="stats">
         <div className="stat" ref={netRef}>
-          <span className="k">Чистый вес</span>
+          <span className="k">{t.calc.net}</span>
           <span className="v">
             {netStr !== null ? (
               <>
-                {netStr} <small>г</small>
+                {netStr} <small>{g}</small>
               </>
             ) : (
               "—"
@@ -261,18 +250,18 @@ export default function CalculatorTab() {
           </span>
         </div>
         <div className="stat" ref={prepsRef}>
-          <span className="k">Заготовок</span>
+          <span className="k">{t.calc.preps}</span>
           <span className="v">{prepsStr ?? "—"}</span>
         </div>
       </section>
 
       <section className="out">
         <div className="tile halva" ref={halvaRef}>
-          <span className="k">Списать халву</span>
+          <span className="k">{t.calc.halvaOut}</span>
           <span className="v">
             {halvaOutStr !== null ? (
               <>
-                {halvaOutStr} <small>г</small>
+                {halvaOutStr} <small>{g}</small>
               </>
             ) : (
               "—"
@@ -280,11 +269,11 @@ export default function CalculatorTab() {
           </span>
         </div>
         <div className="tile syrup" ref={syrupRef}>
-          <span className="k">Списать сироп</span>
+          <span className="k">{t.calc.syrupOut}</span>
           <span className="v">
             {syrupOutStr !== null ? (
               <>
-                {syrupOutStr} <small>г</small>
+                {syrupOutStr} <small>{g}</small>
               </>
             ) : (
               "—"
@@ -299,7 +288,7 @@ export default function CalculatorTab() {
         disabled={!canWriteOff && !savedToast}
         onClick={handleWriteOff}
       >
-        {savedToast ? "✓ Списано" : "Списано"}
+        {savedToast ? t.calc.writtenOff : t.calc.writeOff}
       </button>
 
       {noteText && (
@@ -309,13 +298,16 @@ export default function CalculatorTab() {
       <section className="card">
         <details>
           <summary>
-            <span className="t">История списаний</span>
+            <span className="t">{t.calc.historyTitle}</span>
             <span className="sum">
               {todayStats.count > 0
-                ? `Сегодня: ${fmt(todayStats.halva)} г халвы · ${fmt(todayStats.syrup)} г сиропа`
+                ? t.calc.historyToday(
+                    fmt(todayStats.halva),
+                    fmt(todayStats.syrup)
+                  )
                 : history.length > 0
-                  ? `Всего записей: ${history.length}`
-                  : "Пока нет записей"}
+                  ? t.calc.historyCount(history.length)
+                  : t.calc.historyEmptyShort}
             </span>
           </summary>
 
@@ -326,18 +318,24 @@ export default function CalculatorTab() {
                   <li key={item.id} className="hist-item">
                     <div className="hist-info">
                       <span className="hist-main">
-                        <b>{fmt(item.halva)} г</b> халвы ·{" "}
-                        <b>{fmt(item.syrup)} г</b> сиропа
+                        <b>
+                          {fmt(item.halva)} {g}
+                        </b>{" "}
+                        {t.calc.halvaOf} ·{" "}
+                        <b>
+                          {fmt(item.syrup)} {g}
+                        </b>{" "}
+                        {t.calc.syrupOf}
                       </span>
                       <span className="hist-meta">
-                        {formatTs(item.ts)} · {fmt(item.net)} г ({fmt(item.preps)}{" "}
-                        заг.)
+                        {formatTs(item.ts)} · {fmt(item.net)} {g} (
+                        {fmt(item.preps)} {t.calc.prepsShort})
                       </span>
                     </div>
                     <button
                       type="button"
                       className="chip del"
-                      aria-label="Удалить запись"
+                      aria-label={t.shifts.deleteAria}
                       onClick={() => handleDeleteEntry(item.id)}
                     >
                       ×
@@ -350,13 +348,11 @@ export default function CalculatorTab() {
                 className="btn"
                 onClick={handleClearHistory}
               >
-                Очистить историю
+                {t.calc.historyClear}
               </button>
             </>
           ) : (
-            <p className="how">
-              После взвешивания нажми «Списано» — запись сохранится здесь.
-            </p>
+            <p className="how">{t.calc.historyEmptyHint}</p>
           )}
         </details>
       </section>
@@ -364,14 +360,13 @@ export default function CalculatorTab() {
       <section className="card">
         <details>
           <summary>
-            <span className="t">Нормы и тара</span>
+            <span className="t">{t.calc.normsTitle}</span>
             <span className="sum">
-              Тара {norms.tare} г. На заготовку: {norms.halva} г халвы и{" "}
-              {norms.syrup} г сиропа.
+              {t.calc.normsSummary(norms.tare, norms.halva, norms.syrup)}
             </span>
           </summary>
           <div className="set">
-            <label htmlFor="tare">Тара бутылки</label>
+            <label htmlFor="tare">{t.calc.tareLabel}</label>
             <div className="f">
               <input
                 id="tare"
@@ -380,10 +375,10 @@ export default function CalculatorTab() {
                 value={norms.tare}
                 onChange={(e) => updateNorm("tare", e.target.value)}
               />
-              <span>г</span>
+              <span>{g}</span>
             </div>
 
-            <label htmlFor="unit">Вес одной заготовки</label>
+            <label htmlFor="unit">{t.calc.unitLabel}</label>
             <div className="f">
               <input
                 id="unit"
@@ -392,10 +387,10 @@ export default function CalculatorTab() {
                 value={norms.unit}
                 onChange={(e) => updateNorm("unit", e.target.value)}
               />
-              <span>г</span>
+              <span>{g}</span>
             </div>
 
-            <label htmlFor="halva">Халвы на 1 заготовку</label>
+            <label htmlFor="halva">{t.calc.halvaLabel}</label>
             <div className="f">
               <input
                 id="halva"
@@ -404,10 +399,10 @@ export default function CalculatorTab() {
                 value={norms.halva}
                 onChange={(e) => updateNorm("halva", e.target.value)}
               />
-              <span>г</span>
+              <span>{g}</span>
             </div>
 
-            <label htmlFor="syrup">Сиропа на 1 заготовку</label>
+            <label htmlFor="syrup">{t.calc.syrupLabel}</label>
             <div className="f">
               <input
                 id="syrup"
@@ -416,11 +411,11 @@ export default function CalculatorTab() {
                 value={norms.syrup}
                 onChange={(e) => updateNorm("syrup", e.target.value)}
               />
-              <span>г</span>
+              <span>{g}</span>
             </div>
           </div>
           <button className="btn" type="button" onClick={handleReset}>
-            Вернуть стандартные нормы
+            {t.calc.resetNorms}
           </button>
         </details>
       </section>
@@ -428,34 +423,37 @@ export default function CalculatorTab() {
       <section className="card">
         <details>
           <summary>
-            <span className="t">Почему такой вес?</span>
+            <span className="t">{t.calc.whyTitle}</span>
             <span className="sum">
               {netVal !== null && prepsVal !== null
-                ? `Разбор для ${fmt(grossNum!)} г (${fmt(netVal)} г чистого веса)`
-                : "Пример на стандартной партии 400 г"}
+                ? t.calc.whySummaryLive(fmt(grossNum!), fmt(netVal))
+                : t.calc.whySummaryExample}
             </span>
           </summary>
 
           <p className="how" style={{ marginTop: 12 }}>
-            <b>Стандартная партия (400 г = 4 заготовки по 100 г):</b>
+            <b>{t.calc.whyBatchTitle}</b>
           </p>
           <ul className="ing">
             <li>
-              <span>Халва (45%)</span>
-              <b>180 г</b>
+              <span>{t.calc.whyHalvaRow}</span>
+              <b>180 {g}</b>
             </li>
             <li>
-              <span>Вода (45%, не списывается)</span>
-              <b>180 г</b>
+              <span>{t.calc.whyWaterRow}</span>
+              <b>180 {g}</b>
             </li>
             <li>
-              <span>Сироп «Солёная карамель» (10%)</span>
-              <b>40 г</b>
+              <span>{t.calc.whySyrupRow}</span>
+              <b>40 {g}</b>
             </li>
           </ul>
           <p className="how">
-            Делим 400 г на 4 заготовки по 100 г → в каждой заготовке{" "}
-            <b>45 г халвы</b> и <b>10 г сиропа</b> (остальные 45 г — вода).
+            {t.calc.whyDividePrefix}
+            <b>{t.calc.whyDivideHalva}</b>
+            {t.calc.whyDivideAnd}
+            <b>{t.calc.whyDivideSyrup}</b>
+            {t.calc.whyDivideWater}
           </p>
 
           {netVal !== null &&
@@ -467,50 +465,52 @@ export default function CalculatorTab() {
           syrupNum !== null ? (
             <div className="explain">
               <p className="explain-title">
-                Ваш расчёт для {fmt(grossNum!)} г:
+                {t.calc.whyYourCalc(fmt(grossNum!))}
               </p>
               <ol className="steps">
                 <li>
-                  Убираем тару бутылки: {fmt(grossNum!)} − {fmt(tareNum)} ={" "}
-                  <b>{fmt(netVal)} г</b> чистой заготовки.
+                  {t.calc.whyStepTare(fmt(grossNum!), fmt(tareNum))}
+                  <b>
+                    {fmt(netVal)} {g}
+                  </b>
+                  {t.calc.whyStepNetSuffix}
                 </li>
                 <li>
-                  Считаем заготовки: {fmt(netVal)} ÷ {fmt(unitNum)} ={" "}
+                  {t.calc.whyStepPreps(fmt(netVal), fmt(unitNum))}
                   <b>{fmt(prepsVal)}</b>.
                 </li>
                 <li>
-                  Халва: {fmt(prepsVal)} × {fmt(halvaNum)} г ={" "}
-                  <b>{fmt(halvaOutVal)} г</b>.
+                  {t.calc.whyStepHalva(fmt(prepsVal), fmt(halvaNum))}
+                  <b>
+                    {fmt(halvaOutVal)} {g}
+                  </b>
+                  .
                 </li>
                 <li>
-                  Сироп: {fmt(prepsVal)} × {fmt(syrupNum)} г ={" "}
-                  <b>{fmt(syrupOutVal)} г</b>.
+                  {t.calc.whyStepSyrup(fmt(prepsVal), fmt(syrupNum))}
+                  <b>
+                    {fmt(syrupOutVal)} {g}
+                  </b>
+                  .
                 </li>
                 {netVal - halvaOutVal - syrupOutVal > 0.05 && (
                   <li>
-                    Остальные{" "}
-                    <b>{fmt(netVal - halvaOutVal - syrupOutVal)} г</b> — вода,
-                    она не списывается.
+                    {t.calc.whyStepWaterPrefix}
+                    <b>
+                      {fmt(netVal - halvaOutVal - syrupOutVal)} {g}
+                    </b>
+                    {t.calc.whyStepWaterSuffix}
                   </li>
                 )}
               </ol>
             </div>
           ) : (
             <div className="explain">
-              <p className="explain-title">
-                Например, для полной партии 400 г (450 г с бутылкой):
-              </p>
+              <p className="explain-title">{t.calc.whyExampleTitle}</p>
               <ol className="steps">
-                <li>
-                  Убираем тару: 450 − 50 = <b>400 г</b> чистой заготовки.
-                </li>
-                <li>
-                  Считаем заготовки: 400 ÷ 100 = <b>4</b> заготовки.
-                </li>
-                <li>
-                  Халва: 4 × 45 г = <b>180 г</b>, сироп: 4 × 10 г ={" "}
-                  <b>40 г</b>, а 180 г воды не списываются.
-                </li>
+                <li>{t.calc.whyExample1}</li>
+                <li>{t.calc.whyExample2}</li>
+                <li>{t.calc.whyExample3}</li>
               </ol>
             </div>
           )}

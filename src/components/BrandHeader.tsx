@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/lib/i18n";
 import { buzz } from "@/lib/utils";
 
 const LETTERS = ["l", "i", "k", "e"];
 
 export default function BrandHeader() {
+  const { lang, setLang, t } = useI18n();
   const [intro, setIntro] = useState(true);
   const [liked, setLiked] = useState(false);
   const markRef = useRef<HTMLDivElement>(null);
@@ -13,9 +15,9 @@ export default function BrandHeader() {
   const hopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const t = setTimeout(() => setIntro(false), 1100);
+    const tmr = setTimeout(() => setIntro(false), 1100);
     return () => {
-      clearTimeout(t);
+      clearTimeout(tmr);
       if (hopTimer.current) clearTimeout(hopTimer.current);
     };
   }, []);
@@ -61,20 +63,44 @@ export default function BrandHeader() {
             </span>
           ))}
         </div>
-        <p className="sub">Васины рабочие плюшки</p>
+        <p className="sub">{t.sub}</p>
       </div>
-      <button
-        ref={thumbRef}
-        className="thumb"
-        type="button"
-        aria-pressed={liked}
-        aria-label="Лайк"
-        onClick={handleThumbClick}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z" />
-        </svg>
-      </button>
+      <div className="brand-right">
+        <div className="lang-sw" role="group" aria-label="Language">
+          <button
+            type="button"
+            aria-pressed={lang === "ru"}
+            onClick={() => {
+              buzz();
+              setLang("ru");
+            }}
+          >
+            RU
+          </button>
+          <button
+            type="button"
+            aria-pressed={lang === "ro"}
+            onClick={() => {
+              buzz();
+              setLang("ro");
+            }}
+          >
+            RO
+          </button>
+        </div>
+        <button
+          ref={thumbRef}
+          className="thumb"
+          type="button"
+          aria-pressed={liked}
+          aria-label={t.likeAria}
+          onClick={handleThumbClick}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z" />
+          </svg>
+        </button>
+      </div>
     </header>
   );
 }
