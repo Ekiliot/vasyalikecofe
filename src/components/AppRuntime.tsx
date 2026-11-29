@@ -31,14 +31,24 @@ export default function AppRuntime() {
       e.preventDefault();
     };
 
-    const preventPinch = (e: TouchEvent) => {
+    const preventMultiTouch = (e: TouchEvent) => {
       if (e.touches.length > 1) {
+        e.preventDefault();
+      }
+    };
+
+    const preventWheelZoom = (e: WheelEvent) => {
+      if (e.ctrlKey) {
         e.preventDefault();
       }
     };
 
     let lastTouchEnd = 0;
     const preventDoubleTap = (e: TouchEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "BUTTON")) {
+        return;
+      }
       const now = Date.now();
       if (now - lastTouchEnd <= 300) {
         e.preventDefault();
@@ -46,16 +56,23 @@ export default function AppRuntime() {
       lastTouchEnd = now;
     };
 
-    document.addEventListener("gesturestart", preventGesture, { passive: false });
-    document.addEventListener("gesturechange", preventGesture, { passive: false });
-    document.addEventListener("touchmove", preventPinch, { passive: false });
+    const opts = { passive: false, capture: true } as const;
+    window.addEventListener("gesturestart", preventGesture, opts);
+    window.addEventListener("gesturechange", preventGesture, opts);
+    window.addEventListener("gestureend", preventGesture, opts);
+    document.addEventListener("touchstart", preventMultiTouch, opts);
+    document.addEventListener("touchmove", preventMultiTouch, opts);
     document.addEventListener("touchend", preventDoubleTap, { passive: false });
+    window.addEventListener("wheel", preventWheelZoom, { passive: false });
 
     return () => {
-      document.removeEventListener("gesturestart", preventGesture);
-      document.removeEventListener("gesturechange", preventGesture);
-      document.removeEventListener("touchmove", preventPinch);
+      window.removeEventListener("gesturestart", preventGesture, true);
+      window.removeEventListener("gesturechange", preventGesture, true);
+      window.removeEventListener("gestureend", preventGesture, true);
+      document.removeEventListener("touchstart", preventMultiTouch, true);
+      document.removeEventListener("touchmove", preventMultiTouch, true);
       document.removeEventListener("touchend", preventDoubleTap);
+      window.removeEventListener("wheel", preventWheelZoom);
     };
   }, []);
 

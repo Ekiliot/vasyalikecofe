@@ -88,7 +88,7 @@ export default function CalculatorTab() {
       }
       setNorms(loaded);
       const savedGross = localStorage.getItem("halva_gross");
-      if (savedGross) setGross(savedGross);
+      if (savedGross) setGross(savedGross.replace(/\D/g, "").slice(0, 3));
       const rawHistory = JSON.parse(
         localStorage.getItem("halva_history_v1") || "null"
       );
@@ -234,11 +234,14 @@ export default function CalculatorTab() {
           <input
             id="gross"
             type="text"
-            inputMode="decimal"
+            inputMode="numeric"
+            maxLength={3}
             placeholder="0"
             autoComplete="off"
             value={gross}
-            onChange={(e) => setGross(e.target.value)}
+            onChange={(e) =>
+              setGross(e.target.value.replace(/\D/g, "").slice(0, 3))
+            }
           />
           <span>г</span>
         </div>
