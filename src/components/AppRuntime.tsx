@@ -31,12 +31,6 @@ export default function AppRuntime() {
       e.preventDefault();
     };
 
-    const preventPinch = (e: TouchEvent) => {
-      if (e.touches.length > 1 && e.cancelable) {
-        e.preventDefault();
-      }
-    };
-
     const preventWheelZoom = (e: WheelEvent) => {
       if (e.ctrlKey) {
         e.preventDefault();
@@ -46,14 +40,12 @@ export default function AppRuntime() {
     document.addEventListener("gesturestart", preventGesture, { passive: false });
     document.addEventListener("gesturechange", preventGesture, { passive: false });
     document.addEventListener("gestureend", preventGesture, { passive: false });
-    document.addEventListener("touchmove", preventPinch, { passive: false });
     window.addEventListener("wheel", preventWheelZoom, { passive: false });
 
     return () => {
       document.removeEventListener("gesturestart", preventGesture);
       document.removeEventListener("gesturechange", preventGesture);
       document.removeEventListener("gestureend", preventGesture);
-      document.removeEventListener("touchmove", preventPinch);
       window.removeEventListener("wheel", preventWheelZoom);
     };
   }, []);
