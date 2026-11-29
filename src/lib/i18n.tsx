@@ -140,7 +140,12 @@ export interface Dict {
     historyClear: string;
     copyPrefix: string;
   };
-  footer: string;
+  footers: {
+    calc: string;
+    menu: string;
+    shifts: string;
+    transfers: string;
+  };
 }
 
 const RU: Dict = {
@@ -332,7 +337,12 @@ const RU: Dict = {
     historyClear: "Очистить историю",
     copyPrefix: "Перемещение",
   },
-  footer: "Чтоб минусов не было опять, Васька",
+  footers: {
+    calc: "Чтоб минусов не было опять, Васька",
+    menu: "Учить надо было раньше",
+    shifts: "Считаем свои миллионы",
+    transfers: "Чтоб минусов не было опять, Васька",
+  },
 };
 
 const RO: Dict = {
@@ -517,7 +527,12 @@ const RO: Dict = {
     historyClear: "Șterge istoricul",
     copyPrefix: "Transfer",
   },
-  footer: "Чтоб минусов не было опять, Васька",
+  footers: {
+    calc: "Ca să nu fie iar minusuri, Vasia",
+    menu: "Trebuia să înveți mai devreme",
+    shifts: "Numărăm milioanele noastre",
+    transfers: "Ca să nu fie iar minusuri, Vasia",
+  },
 };
 
 const DICTS: Record<Lang, Dict> = { ru: RU, ro: RO };

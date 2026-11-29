@@ -167,7 +167,9 @@ function AppShellInner() {
         <TransfersTab />
       </div>
 
-      <footer className="foot">{t.footer}</footer>
+      <footer key={activeTab} className="foot">
+        {t.footers[activeTab]}
+      </footer>
     </main>
   );
 }
