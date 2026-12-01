@@ -32,8 +32,12 @@ export const QUICK_TAGS: QuickTag[] = [
   { id: "coffee", cat: "bar", ru: "Кофе", ro: "Cafea", defaultUnit: "kg" },
   { id: "coffee-decaf", cat: "bar", ru: "Кофе декаф", ro: "Cafea decaf", defaultUnit: "kg" },
   { id: "tea-jam", cat: "bar", ru: "Чай джем", ro: "Ceai gem", defaultUnit: "pcs" },
+  { id: "tea-leaf", cat: "bar", ru: "Чай заварной", ro: "Ceai infuzie", defaultUnit: "pcs" },
+  { id: "tea-bag", cat: "bar", ru: "Чай пакетированный", ro: "Ceai pliculețe", defaultUnit: "pcs" },
   { id: "wine", cat: "bar", ru: "Вино", ro: "Vin", defaultUnit: "l" },
   { id: "tonic-schweppes", cat: "bar", ru: "Тоник Швепс", ro: "Tonic Schweppes", defaultUnit: "pcs" },
+  { id: "donuts-forward", cat: "bar", ru: "Пончики FORWARD", ro: "Gogoși FORWARD", defaultUnit: "pcs" },
+  { id: "donuts-oreo", cat: "bar", ru: "Пончики Oreo", ro: "Gogoși Oreo", defaultUnit: "pcs" },
 
   // Syrups, Purees & Juices
   { id: "syrup", cat: "flavor", ru: "Сироп", ro: "Sirop", defaultUnit: "pcs" },
