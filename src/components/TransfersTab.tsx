@@ -90,6 +90,16 @@ function CopyIcon() {
   );
 }
 
+function TrashIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="sh-trash-ico">
+      <path d="M4 7h16" />
+      <path d="M9 7V4h6v3" />
+      <path d="M6 7l1 13h10l1-13" />
+    </svg>
+  );
+}
+
 export default function TransfersTab() {
   const { lang, t } = useI18n();
   const [fromLoc, setFromLoc] = useState<string | undefined>(undefined);
@@ -100,14 +110,14 @@ export default function TransfersTab() {
   const [selectedTag, setSelectedTag] = useState<QuickTag | null>(null);
   const [unit, setUnit] = useState<UnitKey>("pcs");
   const [itemName, setItemName] = useState("");
-  const [itemQty, setItemQty] = useState("");
+  const [itemQty, setItemQty] = useState("1");
   const [items, setItems] = useState<TransferItem[]>([]);
   const [history, setHistory] = useState<TransferRecord[]>([]);
+  const [histOpen, setHistOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [savedToast, setSavedToast] = useState(false);
   const [swapSpin, setSwapSpin] = useState(false);
   const [hydrated, setHydrated] = useState(false);
-  const qtyInputRef = useRef<HTMLInputElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const swapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -118,7 +128,10 @@ export default function TransfersTab() {
 
     try {
       const raw = JSON.parse(localStorage.getItem("transfers_v1") || "null");
-      if (Array.isArray(raw)) setHistory(raw);
+      if (Array.isArray(raw)) {
+        setHistory(raw);
+        if (raw.length > 0 && raw.length <= 4) setHistOpen(true);
+      }
       const draft = JSON.parse(
         localStorage.getItem("transfers_draft_v1") || "null"
       );
@@ -176,10 +189,25 @@ export default function TransfersTab() {
   const handlePickTag = (tag: QuickTag) => {
     buzz();
     const label = lang === "ro" ? tag.ro : tag.ru;
+    if (selectedTag?.id === tag.id && itemName === label) {
+      // Tapping the same tag again bumps quantity +1 without opening keyboard!
+      const curNum = parseFloat(itemQty.replace(",", "."));
+      const nextNum = Number.isFinite(curNum) ? curNum + 1 : 1;
+      setItemQty(String(nextNum));
+      return;
+    }
     setItemName(label);
     setUnit(tag.defaultUnit);
     setSelectedTag(tag);
-    qtyInputRef.current?.focus();
+    if (!itemQty.trim()) setItemQty("1");
+  };
+
+  const stepQty = (delta: number) => {
+    buzz();
+    const curNum = parseFloat(itemQty.replace(",", "."));
+    const base = Number.isFinite(curNum) ? curNum : 0;
+    const next = Math.max(0.5, Math.round((base + delta) * 10) / 10);
+    setItemQty(String(next));
   };
 
   const formatDateShort = (dateStr?: string, fallbackTs?: number) => {
@@ -210,7 +238,6 @@ export default function TransfersTab() {
     const unitLabel = t.transfers.units[unit];
     const num = parseFloat(trimmed.replace(",", "."));
 
-    // If lactose-free milk (950 ml per pack) is measured in pieces, append volume!
     if (
       selectedTag?.packMl &&
       unit === "pcs" &&
@@ -225,7 +252,6 @@ export default function TransfersTab() {
       return `${trimmed} ${unitLabel} (${volStr})`;
     }
 
-    // Avoid duplicating unit if user typed it manually
     if (/[a-zA-Zа-яА-Я]/.test(trimmed)) {
       return trimmed;
     }
@@ -238,7 +264,7 @@ export default function TransfersTab() {
     buzz();
     setItems((prev) => [...prev, { name, qty: buildQtyString(itemQty) }]);
     setItemName("");
-    setItemQty("");
+    setItemQty("1");
     setSelectedTag(null);
   };
 
@@ -328,57 +354,57 @@ export default function TransfersTab() {
           </div>
         </div>
 
-        <div className="tr-route-box">
-          <div className="tr-rail" aria-hidden="true">
-            <span className="tr-dot from" />
-            <span className="tr-dash" />
-            <span className="tr-dot to" />
-          </div>
-
-          <div className="tr-fields">
-            <div className="tr-field">
-              <span className="tr-field-lbl">{t.transfers.from}</span>
-              <LocationPicker
-                value={fromLoc}
-                locations={TRANSFER_LOCATIONS}
-                autoFilled={Boolean(autoFrom && fromLoc)}
-                onChange={(loc) => {
-                  setFromLoc(loc);
-                  setAutoFrom(false);
-                }}
-                title={t.transfers.from}
-              />
-            </div>
-
-            <div className="tr-field">
-              <span className="tr-field-lbl">{t.transfers.to}</span>
-              <LocationPicker
-                value={toLoc}
-                locations={TRANSFER_LOCATIONS}
-                onChange={setToLoc}
-                title={t.transfers.to}
-              />
-            </div>
+        {/* Sleek Horizontal Boarding-Pass Route Bar */}
+        <div className="tr-ticket">
+          <div className="tr-slot">
+            <span className="tr-slot-head">
+              <i className="tr-dot from" aria-hidden="true" />
+              {t.transfers.from}
+            </span>
+            <LocationPicker
+              value={fromLoc}
+              locations={TRANSFER_LOCATIONS}
+              autoFilled={Boolean(autoFrom && fromLoc)}
+              onChange={(loc) => {
+                setFromLoc(loc);
+                setAutoFrom(false);
+              }}
+              title={t.transfers.from}
+            />
           </div>
 
           <button
             type="button"
-            className={`tr-swap-btn${swapSpin ? " spin" : ""}`}
+            className={`tr-swap-orb${swapSpin ? " spin" : ""}`}
             aria-label={t.transfers.swapAria}
             onClick={handleSwap}
           >
-            ⇅
+            ⇄
           </button>
+
+          <div className="tr-slot">
+            <span className="tr-slot-head">
+              <i className="tr-dot to" aria-hidden="true" />
+              {t.transfers.to}
+            </span>
+            <LocationPicker
+              value={toLoc}
+              locations={TRANSFER_LOCATIONS}
+              onChange={setToLoc}
+              title={t.transfers.to}
+            />
+          </div>
         </div>
 
+        {/* Category Filter & Quick Tags */}
         <div className="tr-quick">
-          <div className="tr-cats" role="tablist">
+          <div className="tr-seg-cats" role="tablist">
             {categories.map((c) => (
               <button
                 key={c.id}
                 type="button"
                 role="tab"
-                className="tr-cat"
+                className="tr-seg-cat"
                 aria-selected={tagCat === c.id}
                 onClick={() => {
                   buzz();
@@ -401,7 +427,7 @@ export default function TransfersTab() {
                   className={`tr-qtag${isSelected ? " active" : ""}`}
                   onClick={() => handlePickTag(tag)}
                 >
-                  {label}
+                  <span>{label}</span>
                   {tag.packMl && <small>950</small>}
                 </button>
               );
@@ -409,95 +435,149 @@ export default function TransfersTab() {
           </div>
         </div>
 
-        <div className="tr-add">
-          <input
-            type="text"
-            className="tr-name"
-            placeholder={t.transfers.itemPlaceholder}
-            aria-label={t.transfers.itemPlaceholder}
-            value={itemName}
-            onChange={(e) => {
-              setItemName(e.target.value);
-              if (
-                selectedTag &&
-                e.target.value !==
-                  (lang === "ro" ? selectedTag.ro : selectedTag.ru)
-              ) {
-                setSelectedTag(null);
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                handleAddItem();
-              }
-            }}
-          />
-          <input
-            ref={qtyInputRef}
-            type="text"
-            inputMode="decimal"
-            className="tr-qty"
-            placeholder={t.transfers.qtyPlaceholder}
-            aria-label={t.transfers.qtyPlaceholder}
-            value={itemQty}
-            onChange={(e) => setItemQty(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                handleAddItem();
-              }
-            }}
-          />
-          <button
-            type="button"
-            className="chip plus"
-            aria-label={t.transfers.addAria}
-            onClick={handleAddItem}
-          >
-            +
-          </button>
-        </div>
-
-        <div className="tr-units-row">
-          <div className="tr-units">
-            {UNIT_KEYS.map((u) => (
+        {/* Unified Item Composer Box */}
+        <div className="tr-compose-box">
+          <div className="tr-name-wrap">
+            <input
+              type="text"
+              className="tr-name-inp"
+              placeholder={t.transfers.itemPlaceholder}
+              aria-label={t.transfers.itemPlaceholder}
+              value={itemName}
+              onChange={(e) => {
+                setItemName(e.target.value);
+                if (
+                  selectedTag &&
+                  e.target.value !==
+                    (lang === "ro" ? selectedTag.ro : selectedTag.ru)
+                ) {
+                  setSelectedTag(null);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleAddItem();
+                }
+              }}
+            />
+            {itemName && (
               <button
-                key={u}
                 type="button"
-                className="tr-unit"
-                aria-pressed={unit === u}
+                className="tr-inp-clr"
+                aria-label={t.picker.clearSearch}
                 onClick={() => {
-                  buzz();
-                  setUnit(u);
+                  setItemName("");
+                  setSelectedTag(null);
                 }}
               >
-                {t.transfers.units[u]}
+                ×
               </button>
-            ))}
+            )}
           </div>
+
+          <div className="tr-ctrl-bar">
+            <div className="tr-stepper">
+              <button
+                type="button"
+                className="tr-step-btn"
+                aria-label="−"
+                onClick={() => stepQty(-1)}
+              >
+                −
+              </button>
+              <input
+                type="text"
+                inputMode="decimal"
+                className="tr-step-inp"
+                placeholder="1"
+                aria-label={t.transfers.qtyPlaceholder}
+                value={itemQty}
+                onChange={(e) => setItemQty(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleAddItem();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="tr-step-btn"
+                aria-label="+"
+                onClick={() => stepQty(1)}
+              >
+                +
+              </button>
+            </div>
+
+            <div className="tr-units">
+              {UNIT_KEYS.map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  className="tr-unit"
+                  aria-pressed={unit === u}
+                  onClick={() => {
+                    buzz();
+                    setUnit(u);
+                  }}
+                >
+                  {t.transfers.units[u]}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              className="tr-add-fab"
+              disabled={!itemName.trim()}
+              aria-label={t.transfers.addAria}
+              onClick={handleAddItem}
+            >
+              +
+            </button>
+          </div>
+
           {selectedTag?.packMl && (
-            <span className="tr-pack-note">{t.transfers.packNote950}</span>
+            <div className="tr-pack-bar">{t.transfers.packNote950}</div>
           )}
         </div>
 
+        {/* Current Basket */}
         {items.length > 0 && (
-          <ul className="tr-items">
-            {items.map((it, idx) => (
-              <li key={idx} className="tr-item-row">
-                <span className="tr-item-name">{it.name}</span>
-                {it.qty && <span className="tr-qty-pill">{it.qty}</span>}
-                <button
-                  type="button"
-                  className="chip del"
-                  aria-label={t.shifts.deleteAria}
-                  onClick={() => handleRemoveItem(idx)}
-                >
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="tr-basket">
+            <div className="tr-basket-head">
+              <span>{t.transfers.basketTitle(items.length)}</span>
+              <button
+                type="button"
+                className="tr-basket-clr"
+                onClick={() => {
+                  buzz();
+                  setItems([]);
+                }}
+              >
+                {t.transfers.clearBasket}
+              </button>
+            </div>
+            <ul className="tr-items">
+              {items.map((it, idx) => (
+                <li key={idx} className="tr-item-row">
+                  <span className="tr-item-idx">{idx + 1}</span>
+                  <span className="tr-item-name">{it.name}</span>
+                  {it.qty && <span className="tr-qty-pill">{it.qty}</span>}
+                  <button
+                    type="button"
+                    className="tr-row-del"
+                    aria-label={t.shifts.deleteAria}
+                    onClick={() => handleRemoveItem(idx)}
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
 
         <div className="tr-actions">
@@ -527,29 +607,57 @@ export default function TransfersTab() {
         </div>
       </section>
 
-      <section className="card">
-        <details open={history.length > 0 && history.length <= 5}>
-          <summary>
-            <span className="t">{t.transfers.historyTitle}</span>
-            <span className="sum">
-              {history.length > 0
-                ? t.transfers.historyCount(history.length)
-                : t.transfers.historyEmptyShort}
+      {/* Clean History Card */}
+      <section className="card tr-hist-section">
+        <div className="tr-hist-bar">
+          <button
+            type="button"
+            className={`sh-drawer-btn tr-hist-toggle${histOpen ? " open" : ""}`}
+            aria-expanded={histOpen}
+            onClick={() => {
+              buzz();
+              setHistOpen((v) => !v);
+            }}
+          >
+            <span>{t.transfers.historyTitle}</span>
+            <span className="sh-drawer-right">
+              {history.length > 0 && (
+                <b className="rec-count">{history.length}</b>
+              )}
+              <span className="sh-chev" aria-hidden="true">
+                ›
+              </span>
             </span>
-          </summary>
+          </button>
 
-          {history.length > 0 ? (
-            <>
+          {histOpen && history.length > 0 && (
+            <button
+              type="button"
+              className="sh-trash-btn"
+              aria-label={t.transfers.historyClear}
+              onClick={() => {
+                buzz();
+                setHistory([]);
+              }}
+            >
+              <TrashIcon />
+            </button>
+          )}
+        </div>
+
+        {histOpen && (
+          <div className="tr-hist-body">
+            {history.length > 0 ? (
               <div className="tr-hist-cards">
                 {history.map((rec) => (
                   <article key={rec.id} className="tr-hist-card">
                     <div className="tr-hist-top">
                       <div className="tr-hist-route">
-                        <span className="tr-spot">{rec.from}</span>
+                        <span className="tr-spot-chip from">{rec.from}</span>
                         <span className="tr-arrow" aria-hidden="true">
                           →
                         </span>
-                        <span className="tr-spot">{rec.to}</span>
+                        <span className="tr-spot-chip to">{rec.to}</span>
                       </div>
                       <div className="tr-hist-btns">
                         <button
@@ -601,21 +709,13 @@ export default function TransfersTab() {
                   </article>
                 ))}
               </div>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  buzz();
-                  setHistory([]);
-                }}
-              >
-                {t.transfers.historyClear}
-              </button>
-            </>
-          ) : (
-            <p className="how">{t.transfers.historyEmptyHint}</p>
-          )}
-        </details>
+            ) : (
+              <p className="how" style={{ marginTop: 10 }}>
+                {t.transfers.historyEmptyHint}
+              </p>
+            )}
+          </div>
+        )}
       </section>
     </>
   );

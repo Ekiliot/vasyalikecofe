@@ -44,6 +44,15 @@ export interface Dict {
     lessThanTare: string;
     notMultiple: (unit: string, whole: number) => string;
     historyTitle: string;
+    tabHistory: string;
+    tabNorms: string;
+    tabWhy: string;
+    todayLabel: string;
+    partBatchLabel: string;
+    partHalva: string;
+    partWater: string;
+    partSyrup: string;
+    noWriteOffNote: string;
     historyToday: (h: string, s: string) => string;
     historyCount: (n: number) => string;
     historyEmptyShort: string;
@@ -176,6 +185,8 @@ export interface Dict {
     itemPlaceholder: string;
     qtyPlaceholder: string;
     addAria: string;
+    basketTitle: (n: number) => string;
+    clearBasket: string;
     copy: string;
     copied: string;
     save: string;
@@ -236,6 +247,15 @@ const RU: Dict = {
     notMultiple: (unit, whole) =>
       `Чистый вес не кратен ${unit} г — расчёт пропорциональный. Целых заготовок: ${whole}.`,
     historyTitle: "История списаний",
+    tabHistory: "История",
+    tabNorms: "Нормы",
+    tabWhy: "Почему так?",
+    todayLabel: "За сегодня",
+    partBatchLabel: "Партия 400 г (4 заготовки по 100 г)",
+    partHalva: "Халва",
+    partWater: "Вода",
+    partSyrup: "Сироп",
+    noWriteOffNote: "Вода не списывается",
     historyToday: (h, s) => `Сегодня: ${h} г халвы · ${s} г сиропа`,
     historyCount: (n) => `Всего записей: ${n}`,
     historyEmptyShort: "Пока нет записей",
@@ -419,6 +439,8 @@ const RU: Dict = {
     itemPlaceholder: "Позиция (напр. Молоко)",
     qtyPlaceholder: "Кол-во",
     addAria: "Добавить позицию",
+    basketTitle: (n) => `К отправке (${n})`,
+    clearBasket: "Очистить",
     copy: "Скопировать",
     copied: "✓ Скопировано",
     save: "Сохранить",
@@ -480,6 +502,15 @@ const RO: Dict = {
     notMultiple: (unit, whole) =>
       `Greutatea netă nu e multiplu de ${unit} g — calcul proporțional. Porții întregi: ${whole}.`,
     historyTitle: "Istoric casări",
+    tabHistory: "Istoric",
+    tabNorms: "Norme",
+    tabWhy: "De ce așa?",
+    todayLabel: "Azi casat",
+    partBatchLabel: "Lot 400 g (4 porții a câte 100 g)",
+    partHalva: "Halva",
+    partWater: "Apă",
+    partSyrup: "Sirop",
+    noWriteOffNote: "Apa nu se casează",
     historyToday: (h, s) => `Azi: ${h} g halva · ${s} g sirop`,
     historyCount: (n) => `Total înregistrări: ${n}`,
     historyEmptyShort: "Încă nu sunt înregistrări",
@@ -656,6 +687,8 @@ const RO: Dict = {
     itemPlaceholder: "Poziție (ex. Lapte)",
     qtyPlaceholder: "Cant.",
     addAria: "Adaugă poziție",
+    basketTitle: (n) => `De trimis (${n})`,
+    clearBasket: "Curăță",
     copy: "Copiază",
     copied: "✓ Copiat",
     save: "Salvează",

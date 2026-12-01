@@ -23,6 +23,7 @@ interface WriteOffEntry {
 
 type CalcMode = "writeoff" | "mix";
 type MixBasis = "halva" | "total";
+type DockTab = "history" | "norms" | "why" | null;
 
 const DEFAULTS: Norms = {
   tare: "50",
@@ -32,6 +33,16 @@ const DEFAULTS: Norms = {
 };
 
 const NORM_KEYS: (keyof Norms)[] = ["tare", "unit", "halva", "syrup"];
+
+function TrashIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="sh-trash-ico">
+      <path d="M4 7h16" />
+      <path d="M9 7V4h6v3" />
+      <path d="M6 7l1 13h10l1-13" />
+    </svg>
+  );
+}
 
 function usePopOnChange(value: string | null) {
   const ref = useRef<HTMLDivElement>(null);
@@ -56,6 +67,7 @@ export default function CalculatorTab() {
   const [mode, setMode] = useState<CalcMode>("writeoff");
   const [mixBasis, setMixBasis] = useState<MixBasis>("halva");
   const [mixInput, setMixInput] = useState("180");
+  const [dockTab, setDockTab] = useState<DockTab>(null);
   const [gross, setGross] = useState("");
   const [norms, setNorms] = useState<Norms>(DEFAULTS);
   const [history, setHistory] = useState<WriteOffEntry[]>([]);
@@ -232,6 +244,11 @@ export default function CalculatorTab() {
     buzz();
     setMixBasis(next);
     setMixInput(next === "halva" ? "180" : "400");
+  };
+
+  const toggleDock = (tab: Exclude<DockTab, null>) => {
+    buzz();
+    setDockTab((prev) => (prev === tab ? null : tab));
   };
 
   const canWriteOff =
@@ -582,228 +599,293 @@ export default function CalculatorTab() {
         </div>
       )}
 
-      {mode === "writeoff" && (
-        <section className="card">
-          <details>
-            <summary>
-              <span className="t">{t.calc.historyTitle}</span>
-              <span className="sum">
-                {todayStats.count > 0
-                  ? t.calc.historyToday(
-                      fmt(todayStats.halva),
-                      fmt(todayStats.syrup)
-                    )
-                  : history.length > 0
-                    ? t.calc.historyCount(history.length)
-                    : t.calc.historyEmptyShort}
-              </span>
-            </summary>
-
-            {history.length > 0 ? (
-              <>
-                <ul className="hist-list">
-                  {history.map((item) => (
-                    <li key={item.id} className="hist-item">
-                      <div className="hist-info">
-                        <span className="hist-main">
-                          <b>
-                            {fmt(item.halva)} {g}
-                          </b>{" "}
-                          {t.calc.halvaOf} ·{" "}
-                          <b>
-                            {fmt(item.syrup)} {g}
-                          </b>{" "}
-                          {t.calc.syrupOf}
-                        </span>
-                        <span className="hist-meta">
-                          {formatTs(item.ts)} · {fmt(item.net)} {g} (
-                          {fmt(item.preps)} {t.calc.prepsShort})
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        className="chip del"
-                        aria-label={t.shifts.deleteAria}
-                        onClick={() => handleDeleteEntry(item.id)}
-                      >
-                        ×
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={handleClearHistory}
-                >
-                  {t.calc.historyClear}
-                </button>
-              </>
-            ) : (
-              <p className="how">{t.calc.historyEmptyHint}</p>
-            )}
-          </details>
-        </section>
+      {/* Compact Today's Write-Off Summary Strip */}
+      {mode === "writeoff" && todayStats.count > 0 && (
+        <button
+          type="button"
+          className="calc-today-bar"
+          onClick={() => toggleDock("history")}
+        >
+          <span className="calc-today-lbl">{t.calc.todayLabel}</span>
+          <span className="calc-today-badges">
+            <b className="ct-pill halva">
+              {fmt(todayStats.halva)} {g}
+            </b>
+            <b className="ct-pill syrup">
+              {fmt(todayStats.syrup)} {g}
+            </b>
+          </span>
+        </button>
       )}
 
-      <section className="card">
-        <details>
-          <summary>
-            <span className="t">{t.calc.normsTitle}</span>
-            <span className="sum">
-              {t.calc.normsSummary(norms.tare, norms.halva, norms.syrup)}
-            </span>
-          </summary>
-          <div className="set">
-            <label htmlFor="tare">{t.calc.tareLabel}</label>
-            <div className="f">
-              <input
-                id="tare"
-                type="text"
-                inputMode="decimal"
-                value={norms.tare}
-                onChange={(e) => updateNorm("tare", e.target.value)}
-              />
-              <span>{g}</span>
+      {/* Unified Sleek 3-Tab Bottom Dock (История · Нормы · Почему так?) */}
+      <section className="card calc-dock-card">
+        <div className="calc-dock-nav" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            className={`calc-dock-tab${dockTab === "history" ? " active" : ""}`}
+            aria-selected={dockTab === "history"}
+            onClick={() => toggleDock("history")}
+          >
+            <span>{t.calc.tabHistory}</span>
+            {history.length > 0 && (
+              <b className="calc-dock-cnt">{history.length}</b>
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className={`calc-dock-tab${dockTab === "norms" ? " active" : ""}`}
+            aria-selected={dockTab === "norms"}
+            onClick={() => toggleDock("norms")}
+          >
+            <span>{t.calc.tabNorms}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className={`calc-dock-tab${dockTab === "why" ? " active" : ""}`}
+            aria-selected={dockTab === "why"}
+            onClick={() => toggleDock("why")}
+          >
+            <span>{t.calc.tabWhy}</span>
+          </button>
+        </div>
+
+        {dockTab === "history" && (
+          <div className="calc-dock-body">
+            <div className="calc-pane-head">
+              <strong>{t.calc.historyTitle}</strong>
+              {history.length > 0 && (
+                <button
+                  type="button"
+                  className="sh-trash-btn"
+                  aria-label={t.calc.historyClear}
+                  onClick={handleClearHistory}
+                >
+                  <TrashIcon />
+                </button>
+              )}
             </div>
 
-            <label htmlFor="unit">{t.calc.unitLabel}</label>
-            <div className="f">
-              <input
-                id="unit"
-                type="text"
-                inputMode="decimal"
-                value={norms.unit}
-                onChange={(e) => updateNorm("unit", e.target.value)}
-              />
-              <span>{g}</span>
+            {history.length > 0 ? (
+              <div className="calc-hist-cards">
+                {history.map((item) => (
+                  <div key={item.id} className="calc-hcard">
+                    <div className="calc-hcard-left">
+                      <div className="calc-hpills">
+                        <span className="ct-pill halva">
+                          {fmt(item.halva)} {g} {t.calc.halvaOf}
+                        </span>
+                        <span className="ct-pill syrup">
+                          {fmt(item.syrup)} {g} {t.calc.syrupOf}
+                        </span>
+                      </div>
+                      <span className="calc-hmeta">
+                        {formatTs(item.ts)} · {fmt(item.net)} {g} (
+                        {fmt(item.preps)} {t.calc.prepsShort})
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="tr-row-del"
+                      aria-label={t.shifts.deleteAria}
+                      onClick={() => handleDeleteEntry(item.id)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="how" style={{ marginTop: 8 }}>
+                {t.calc.historyEmptyHint}
+              </p>
+            )}
+          </div>
+        )}
+
+        {dockTab === "norms" && (
+          <div className="calc-dock-body">
+            <div className="calc-pane-head">
+              <strong>{t.calc.normsTitle}</strong>
+              <button
+                type="button"
+                className="calc-reset-pill"
+                onClick={handleReset}
+              >
+                ↺ {t.calc.resetNorms}
+              </button>
             </div>
 
-            <label htmlFor="halva">{t.calc.halvaLabel}</label>
-            <div className="f">
-              <input
-                id="halva"
-                type="text"
-                inputMode="decimal"
-                value={norms.halva}
-                onChange={(e) => updateNorm("halva", e.target.value)}
-              />
-              <span>{g}</span>
-            </div>
+            <div className="sh-group" style={{ marginTop: 8 }}>
+              <div className="sh-grow">
+                <label className="sh-gk" htmlFor="tare">
+                  {t.calc.tareLabel}
+                </label>
+                <div className="sh-inline-inp">
+                  <input
+                    id="tare"
+                    type="text"
+                    inputMode="decimal"
+                    value={norms.tare}
+                    onChange={(e) => updateNorm("tare", e.target.value)}
+                  />
+                  <span>{g}</span>
+                </div>
+              </div>
 
-            <label htmlFor="syrup">{t.calc.syrupLabel}</label>
-            <div className="f">
-              <input
-                id="syrup"
-                type="text"
-                inputMode="decimal"
-                value={norms.syrup}
-                onChange={(e) => updateNorm("syrup", e.target.value)}
-              />
-              <span>{g}</span>
+              <div className="sh-grow">
+                <label className="sh-gk" htmlFor="unit">
+                  {t.calc.unitLabel}
+                </label>
+                <div className="sh-inline-inp">
+                  <input
+                    id="unit"
+                    type="text"
+                    inputMode="decimal"
+                    value={norms.unit}
+                    onChange={(e) => updateNorm("unit", e.target.value)}
+                  />
+                  <span>{g}</span>
+                </div>
+              </div>
+
+              <div className="sh-grow">
+                <label className="sh-gk" htmlFor="halva">
+                  {t.calc.halvaLabel}
+                </label>
+                <div className="sh-inline-inp">
+                  <input
+                    id="halva"
+                    type="text"
+                    inputMode="decimal"
+                    value={norms.halva}
+                    onChange={(e) => updateNorm("halva", e.target.value)}
+                  />
+                  <span>{g}</span>
+                </div>
+              </div>
+
+              <div className="sh-grow">
+                <label className="sh-gk" htmlFor="syrup">
+                  {t.calc.syrupLabel}
+                </label>
+                <div className="sh-inline-inp">
+                  <input
+                    id="syrup"
+                    type="text"
+                    inputMode="decimal"
+                    value={norms.syrup}
+                    onChange={(e) => updateNorm("syrup", e.target.value)}
+                  />
+                  <span>{g}</span>
+                </div>
+              </div>
             </div>
           </div>
-          <button className="btn" type="button" onClick={handleReset}>
-            {t.calc.resetNorms}
-          </button>
-        </details>
-      </section>
+        )}
 
-      <section className="card">
-        <details>
-          <summary>
-            <span className="t">{t.calc.whyTitle}</span>
-            <span className="sum">
-              {netVal !== null && prepsVal !== null
-                ? t.calc.whySummaryLive(fmt(grossNum!), fmt(netVal))
-                : t.calc.whySummaryExample}
-            </span>
-          </summary>
-
-          <p className="how" style={{ marginTop: 12 }}>
-            <b>{t.calc.whyBatchTitle}</b>
-          </p>
-          <ul className="ing">
-            <li>
-              <span>{t.calc.whyHalvaRow}</span>
-              <b>180 {g}</b>
-            </li>
-            <li>
-              <span>{t.calc.whyWaterRow}</span>
-              <b>180 {g}</b>
-            </li>
-            <li>
-              <span>{t.calc.whySyrupRow}</span>
-              <b>40 {g}</b>
-            </li>
-          </ul>
-          <p className="how">
-            {t.calc.whyDividePrefix}
-            <b>{t.calc.whyDivideHalva}</b>
-            {t.calc.whyDivideAnd}
-            <b>{t.calc.whyDivideSyrup}</b>
-            {t.calc.whyDivideWater}
-          </p>
-
-          {netVal !== null &&
-          prepsVal !== null &&
-          halvaOutVal !== null &&
-          syrupOutVal !== null &&
-          unitNum &&
-          halvaNum !== null &&
-          syrupNum !== null ? (
-            <div className="explain">
-              <p className="explain-title">
-                {t.calc.whyYourCalc(fmt(grossNum!))}
-              </p>
-              <ol className="steps">
-                <li>
-                  {t.calc.whyStepTare(fmt(grossNum!), fmt(tareNum))}
-                  <b>
-                    {fmt(netVal)} {g}
-                  </b>
-                  {t.calc.whyStepNetSuffix}
-                </li>
-                <li>
-                  {t.calc.whyStepPreps(fmt(netVal), fmt(unitNum))}
-                  <b>{fmt(prepsVal)}</b>.
-                </li>
-                <li>
-                  {t.calc.whyStepHalva(fmt(prepsVal), fmt(halvaNum))}
-                  <b>
-                    {fmt(halvaOutVal)} {g}
-                  </b>
-                  .
-                </li>
-                <li>
-                  {t.calc.whyStepSyrup(fmt(prepsVal), fmt(syrupNum))}
-                  <b>
-                    {fmt(syrupOutVal)} {g}
-                  </b>
-                  .
-                </li>
-                {netVal - halvaOutVal - syrupOutVal > 0.05 && (
-                  <li>
-                    {t.calc.whyStepWaterPrefix}
-                    <b>
-                      {fmt(netVal - halvaOutVal - syrupOutVal)} {g}
-                    </b>
-                    {t.calc.whyStepWaterSuffix}
-                  </li>
-                )}
-              </ol>
+        {dockTab === "why" && (
+          <div className="calc-dock-body">
+            <div className="calc-pane-head">
+              <strong>{t.calc.partBatchLabel}</strong>
             </div>
-          ) : (
-            <div className="explain">
-              <p className="explain-title">{t.calc.whyExampleTitle}</p>
-              <ol className="steps">
-                <li>{t.calc.whyExample1}</li>
-                <li>{t.calc.whyExample2}</li>
-                <li>{t.calc.whyExample3}</li>
-              </ol>
+
+            {/* Visual Proportion Bar: 45% Halva / 45% Water / 10% Syrup */}
+            <div className="prop-bar" aria-hidden="true">
+              <span className="prop-seg halva" style={{ flex: 45 }}>
+                45%
+              </span>
+              <span className="prop-seg water" style={{ flex: 45 }}>
+                45%
+              </span>
+              <span className="prop-seg syrup" style={{ flex: 14 }}>
+                10%
+              </span>
             </div>
-          )}
-        </details>
+
+            <div className="prop-legend">
+              <div className="prop-leg-item">
+                <i className="prop-dot halva" />
+                <span>{t.calc.partHalva}</span>
+                <b>180 {g}</b>
+              </div>
+              <div className="prop-leg-item">
+                <i className="prop-dot water" />
+                <span>{t.calc.partWater}</span>
+                <b>180 {g}</b>
+                <small>{t.calc.noWriteOffNote}</small>
+              </div>
+              <div className="prop-leg-item">
+                <i className="prop-dot syrup" />
+                <span>{t.calc.whySyrupRow}</span>
+                <b>40 {g}</b>
+              </div>
+            </div>
+
+            <div className="why-formula-box">
+              {netVal !== null &&
+              prepsVal !== null &&
+              halvaOutVal !== null &&
+              syrupOutVal !== null &&
+              unitNum &&
+              halvaNum !== null &&
+              syrupNum !== null ? (
+                <>
+                  <span className="why-fhead">
+                    {t.calc.whyYourCalc(fmt(grossNum!))}
+                  </span>
+                  <div className="why-steps">
+                    <div className="why-step">
+                      <span className="why-num">1</span>
+                      <span>
+                        {t.calc.whyStepTare(fmt(grossNum!), fmt(tareNum))}
+                        <b>
+                          {fmt(netVal)} {g}
+                        </b>
+                        {t.calc.whyStepNetSuffix}
+                      </span>
+                    </div>
+                    <div className="why-step">
+                      <span className="why-num">2</span>
+                      <span>
+                        {t.calc.whyStepPreps(fmt(netVal), fmt(unitNum))}
+                        <b>{fmt(prepsVal)}</b>
+                      </span>
+                    </div>
+                    <div className="why-step">
+                      <span className="why-num">3</span>
+                      <span>
+                        {t.calc.partHalva}: <b>{fmt(halvaOutVal)} {g}</b> ·{" "}
+                        {t.calc.partSyrup}: <b>{fmt(syrupOutVal)} {g}</b>
+                      </span>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <span className="why-fhead">{t.calc.whyExampleTitle}</span>
+                  <div className="why-steps">
+                    <div className="why-step">
+                      <span className="why-num">1</span>
+                      <span>{t.calc.whyExample1}</span>
+                    </div>
+                    <div className="why-step">
+                      <span className="why-num">2</span>
+                      <span>{t.calc.whyExample2}</span>
+                    </div>
+                    <div className="why-step">
+                      <span className="why-num">3</span>
+                      <span>{t.calc.whyExample3}</span>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
       </section>
     </>
   );
