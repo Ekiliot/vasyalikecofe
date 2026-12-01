@@ -41,8 +41,9 @@ export const QUICK_TAGS: QuickTag[] = [
 
   // Syrups, Purees & Juices
   { id: "syrup", cat: "flavor", ru: "Сироп", ro: "Sirop", defaultUnit: "pcs" },
-  { id: "puree", cat: "flavor", ru: "Пюре", ro: "Piure", defaultUnit: "kg" },
   { id: "puree-dreamy", cat: "flavor", ru: "Пюре Dreamy", ro: "Piure Dreamy", defaultUnit: "pcs" },
+  { id: "puree-aloe", cat: "flavor", ru: "Пюре алоэ", ro: "Piure aloe", defaultUnit: "pcs" },
+  { id: "puree-duchesse", cat: "flavor", ru: "Пюре дюшес", ro: "Piure duchesse", defaultUnit: "pcs" },
   { id: "juice-orange", cat: "flavor", ru: "Сок апельсин 0.2", ro: "Suc portocală 0.2", defaultUnit: "pcs" },
   { id: "juice-pineapple", cat: "flavor", ru: "Сок ананас 1 л", ro: "Suc ananas 1 l", defaultUnit: "l" },
   { id: "juice-pomegranate", cat: "flavor", ru: "Сок гранат 1 л", ro: "Suc rodie 1 l", defaultUnit: "l" },
