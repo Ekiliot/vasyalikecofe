@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import AppRuntime from "@/components/AppRuntime";
 import "./globals.css";
 
@@ -59,6 +60,7 @@ export default function RootLayout({
       <body>
         <AppRuntime />
         {children}
+        <Analytics />
       </body>
     </html>
   );
