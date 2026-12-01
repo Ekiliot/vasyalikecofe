@@ -340,8 +340,9 @@ export default function TransfersTab() {
 
   const categories: { id: TagCategory; label: string }[] = [
     { id: "milk", label: t.transfers.catMilk },
-    { id: "cups", label: t.transfers.catCups },
+    { id: "bar", label: t.transfers.catBar },
     { id: "flavor", label: t.transfers.catFlavor },
+    { id: "cups", label: t.transfers.catCups },
   ];
 
   return (

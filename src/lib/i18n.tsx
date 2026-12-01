@@ -173,6 +173,7 @@ export interface Dict {
     date: string;
     swapAria: string;
     catMilk: string;
+    catBar: string;
     catCups: string;
     catFlavor: string;
     units: {
@@ -427,8 +428,9 @@ const RU: Dict = {
     date: "Дата",
     swapAria: "Поменять местами",
     catMilk: "Молоко",
+    catBar: "Кофе",
     catCups: "Стаканы",
-    catFlavor: "Сиропы и соки",
+    catFlavor: "Сиропы",
     units: {
       pcs: "шт",
       l: "л",
@@ -675,8 +677,9 @@ const RO: Dict = {
     date: "Data",
     swapAria: "Inversează punctele",
     catMilk: "Lapte",
+    catBar: "Cafea",
     catCups: "Pahare",
-    catFlavor: "Siropuri & sucuri",
+    catFlavor: "Siropuri",
     units: {
       pcs: "buc",
       l: "l",
