@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { RECIPES, Recipe, RecipeCategory } from "@/data/recipes";
+import {
+  RECIPES,
+  LocalizedRecipeContent,
+  Recipe,
+  RecipeCategory,
+  getLocalizedRecipe,
+} from "@/data/recipes";
 import { fuzzyScore } from "@/lib/fuzzy";
 import { useI18n } from "@/lib/i18n";
 import { buzz } from "@/lib/utils";
@@ -45,7 +51,7 @@ function StarIcon({ filled }: { filled: boolean }) {
 }
 
 export default function MenuTab() {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterKey>("all");
   const [favs, setFavs] = useState<string[]>([]);
@@ -101,12 +107,18 @@ export default function MenuTab() {
         acc.push({ r, score: 0 });
         return acc;
       }
-      const s = fuzzyScore(q, [r.name, ...r.ingredients.map((i) => i.name)]);
+      const active = getLocalizedRecipe(r, lang);
+      const other = getLocalizedRecipe(r, lang === "ru" ? "ro" : "ru");
+      const s = fuzzyScore(q, [
+        active.name,
+        other.name,
+        ...active.ingredients.map((i) => i.name),
+        ...other.ingredients.map((i) => i.name),
+      ]);
       if (s !== null) acc.push({ r, score: s });
       return acc;
     }, []);
 
-    // Pin favorited recipes to the top when not searching, or sort by best fuzzy match when searching
     return scored
       .sort((a, b) => {
         if (q && Math.abs(a.score - b.score) > 0.05) {
@@ -117,7 +129,7 @@ export default function MenuTab() {
         return fb - fa;
       })
       .map((x) => x.r);
-  }, [query, filter, favSet]);
+  }, [query, filter, favSet, lang]);
 
   const filters: { id: FilterKey; label: string; count?: number }[] = [
     { id: "all", label: t.menu.filterAll },
@@ -127,11 +139,12 @@ export default function MenuTab() {
     { id: "special", label: t.menu.filterSpecial },
   ];
 
-  const splitServing = (recipe: Recipe) => {
-    const cupRow = recipe.ingredients.find((i) =>
-      i.name.toLowerCase().startsWith("стакан")
-    );
-    const core = recipe.ingredients.filter((i) => i !== cupRow);
+  const splitServing = (content: LocalizedRecipeContent) => {
+    const cupRow = content.ingredients.find((i) => {
+      const lower = i.name.toLowerCase();
+      return lower.startsWith("стакан") || lower.startsWith("pahar");
+    });
+    const core = content.ingredients.filter((i) => i !== cupRow);
     return { cupRow, core };
   };
 
@@ -186,9 +199,10 @@ export default function MenuTab() {
       {filtered.length > 0 ? (
         <div className="rec-list">
           {filtered.map((recipe) => {
+            const content = getLocalizedRecipe(recipe, lang);
             const isFav = favSet.has(recipe.id);
             const isOpen = Boolean(openIds[recipe.id]);
-            const { cupRow, core } = splitServing(recipe);
+            const { cupRow, core } = splitServing(content);
 
             return (
               <article
@@ -208,9 +222,9 @@ export default function MenuTab() {
                       <CategoryIcon category={recipe.category} />
                     </span>
                     <span className="rec-title-wrap">
-                      <span className="rec-title">{recipe.name}</span>
+                      <span className="rec-title">{content.name}</span>
                       <span className="rec-sub">
-                        <span className="rec-vol">{recipe.volume}</span>
+                        <span className="rec-vol">{content.volume}</span>
                         <span>·</span>
                         <span>{t.menu.ingCount(core.length)}</span>
                       </span>
@@ -251,7 +265,7 @@ export default function MenuTab() {
 
                     <div className="rec-how">
                       <span className="rec-how-lbl">{t.menu.methodLabel}</span>
-                      <p>{recipe.how}</p>
+                      <p>{content.how}</p>
                     </div>
                   </div>
                 )}
