@@ -261,7 +261,7 @@ export default function ShiftsTab() {
 
   const locSummary = Object.entries(locCounts).sort((a, b) => b[1] - a[1]);
 
-  const inc = tr + tp + tTips;
+  const inc = tr + tp;
   const tax = state.taxOn && cnt ? state.tax : 0;
   const finalTotal = Math.max(0, inc - tax - advanceVal);
 
@@ -328,7 +328,7 @@ export default function ShiftsTab() {
             </span>
             {tTips > 0 && (
               <span className="sh-hpill">
-                +{fmtMoney(tTips)} {t.shifts.tipsRow.toLowerCase()}
+                {t.shifts.tipsRow} {fmtMoney(tTips)}
               </span>
             )}
           </div>
@@ -399,7 +399,7 @@ export default function ShiftsTab() {
                   {tTips > 0 && (
                     <div className="sh-grow">
                       <span className="sh-gk">{t.shifts.tipsRow}</span>
-                      <b className="sh-gv pos">+{fmtMoney(tTips)}</b>
+                      <b className="sh-gv">{fmtMoney(tTips)}</b>
                     </div>
                   )}
                   <div className="sh-grow">
@@ -816,7 +816,7 @@ export default function ShiftsTab() {
                 <div className="sh-day-tot">
                   <div className="sh-day-tot-top">
                     <span>{t.shifts.forShift}</span>
-                    <b>{fmtMoney(dayRate + dayShare + dayTips)}</b>
+                    <b>{fmtMoney(dayRate + dayShare)}</b>
                   </div>
                   <p className="sh-day-tot-sub">
                     {t.shifts.shiftMeta(

@@ -13,6 +13,7 @@ interface LocationPickerProps {
   title?: string;
   placeholder?: string;
   autoFilled?: boolean;
+  locations?: string[];
 }
 
 export function GeminiSparkle() {
@@ -29,6 +30,7 @@ export default function LocationPicker({
   title,
   placeholder,
   autoFilled = false,
+  locations = LOCATIONS,
 }: LocationPickerProps) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -45,13 +47,13 @@ export default function LocationPicker({
     if (!q) {
       return [
         { value: "", label: t.picker.none },
-        ...LOCATIONS.map((loc) => ({ value: loc, label: loc })),
+        ...locations.map((loc) => ({ value: loc, label: loc })),
       ];
     }
-    return LOCATIONS.filter((loc) => loc.toLowerCase().includes(q)).map(
+    return locations.filter((loc) => loc.toLowerCase().includes(q)).map(
       (loc) => ({ value: loc, label: loc })
     );
-  }, [query, t.picker.none]);
+  }, [query, locations, t.picker.none]);
 
   useEffect(() => {
     if (!open) return;

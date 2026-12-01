@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import DatePicker from "./DatePicker";
 import LocationPicker from "./LocationPicker";
+import { TRANSFER_LOCATIONS } from "@/data/locations";
 import {
   QUICK_TAGS,
   QuickTag,
@@ -339,6 +340,7 @@ export default function TransfersTab() {
               <span className="tr-field-lbl">{t.transfers.from}</span>
               <LocationPicker
                 value={fromLoc}
+                locations={TRANSFER_LOCATIONS}
                 autoFilled={Boolean(autoFrom && fromLoc)}
                 onChange={(loc) => {
                   setFromLoc(loc);
@@ -352,6 +354,7 @@ export default function TransfersTab() {
               <span className="tr-field-lbl">{t.transfers.to}</span>
               <LocationPicker
                 value={toLoc}
+                locations={TRANSFER_LOCATIONS}
                 onChange={setToLoc}
                 title={t.transfers.to}
               />

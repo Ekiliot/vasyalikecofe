@@ -33,3 +33,5 @@ export const LOCATIONS: string[] = [
   "Toma Ciorba 1.2",
   "Vieru",
 ];
+
+export const TRANSFER_LOCATIONS: string[] = ["Depozit central", ...LOCATIONS];

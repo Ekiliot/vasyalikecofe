@@ -386,7 +386,7 @@ const RU: Dict = {
     peopleLabel: "Людей",
     forShift: "За смену",
     shiftMeta: (rate, pct, p, share, tips) =>
-      `Ставка ${rate} + ${pct}% на ${p} — ${share}${tips ? ` + чаевые ${tips}` : ""}`,
+      `Ставка ${rate} + ${pct}% на ${p} — ${share}${tips ? ` · чаевые ${tips}` : ""}`,
     clearDay: "Очистить день",
   },
   picker: {
@@ -623,7 +623,7 @@ const RO: Dict = {
     peopleLabel: "Oameni",
     forShift: "Pe tură",
     shiftMeta: (rate, pct, p, share, tips) =>
-      `Tarif ${rate} + ${pct}% la ${p} — ${share}${tips ? ` + bacșiș ${tips}` : ""}`,
+      `Tarif ${rate} + ${pct}% la ${p} — ${share}${tips ? ` · bacșiș ${tips}` : ""}`,
     clearDay: "Curăță ziua",
   },
   picker: {
