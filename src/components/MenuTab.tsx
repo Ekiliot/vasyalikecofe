@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { RECIPES, Recipe, RecipeCategory } from "@/data/recipes";
+import { fuzzyScore } from "@/lib/fuzzy";
 import { useI18n } from "@/lib/i18n";
 import { buzz } from "@/lib/utils";
 
@@ -87,28 +88,35 @@ export default function MenuTab() {
   };
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = RECIPES.filter((r) => {
-      if (filter === "favs" && !favSet.has(r.id)) return false;
+    const q = query.trim();
+    const scored = RECIPES.reduce<{ r: Recipe; score: number }[]>((acc, r) => {
+      if (filter === "favs" && !favSet.has(r.id)) return acc;
       if (
         (filter === "coffee" || filter === "tea" || filter === "special") &&
         r.category !== filter
       ) {
-        return false;
+        return acc;
       }
-      if (!q) return true;
-      return (
-        r.name.toLowerCase().includes(q) ||
-        r.ingredients.some((i) => i.name.toLowerCase().includes(q))
-      );
-    });
+      if (!q) {
+        acc.push({ r, score: 0 });
+        return acc;
+      }
+      const s = fuzzyScore(q, [r.name, ...r.ingredients.map((i) => i.name)]);
+      if (s !== null) acc.push({ r, score: s });
+      return acc;
+    }, []);
 
-    // Pin favorited recipes to the top
-    return [...list].sort((a, b) => {
-      const fa = favSet.has(a.id) ? 1 : 0;
-      const fb = favSet.has(b.id) ? 1 : 0;
-      return fb - fa;
-    });
+    // Pin favorited recipes to the top when not searching, or sort by best fuzzy match when searching
+    return scored
+      .sort((a, b) => {
+        if (q && Math.abs(a.score - b.score) > 0.05) {
+          return a.score - b.score;
+        }
+        const fa = favSet.has(a.r.id) ? 1 : 0;
+        const fb = favSet.has(b.r.id) ? 1 : 0;
+        return fb - fa;
+      })
+      .map((x) => x.r);
   }, [query, filter, favSet]);
 
   const filters: { id: FilterKey; label: string; count?: number }[] = [

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import WheelColumn, { WheelOption } from "./WheelColumn";
 import { LOCATIONS } from "@/data/locations";
+import { fuzzyScore } from "@/lib/fuzzy";
 import { useI18n } from "@/lib/i18n";
 import { buzz } from "@/lib/utils";
 
@@ -43,16 +44,18 @@ export default function LocationPicker({
   }, []);
 
   const options = useMemo<WheelOption[]>(() => {
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     if (!q) {
       return [
         { value: "", label: t.picker.none },
         ...locations.map((loc) => ({ value: loc, label: loc })),
       ];
     }
-    return locations.filter((loc) => loc.toLowerCase().includes(q)).map(
-      (loc) => ({ value: loc, label: loc })
-    );
+    return locations
+      .map((loc) => ({ loc, score: fuzzyScore(q, [loc]) }))
+      .filter((x): x is { loc: string; score: number } => x.score !== null)
+      .sort((a, b) => a.score - b.score)
+      .map(({ loc }) => ({ value: loc, label: loc }));
   }, [query, locations, t.picker.none]);
 
   useEffect(() => {
