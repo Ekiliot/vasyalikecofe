@@ -3163,9 +3163,9 @@ summary .sum {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 5px;
   margin-top: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .tr-stepper {
@@ -3176,15 +3176,16 @@ summary .sum {
   background: var(--surface);
   border: 1px solid var(--line);
   overflow: hidden;
+  flex: none;
 }
 
 .tr-step-btn {
-  width: 30px;
+  width: 26px;
   height: 100%;
   border: 0;
   background: transparent;
   color: var(--ink);
-  font: 600 17px/1 var(--body);
+  font: 600 16px/1 var(--body);
   cursor: pointer;
 }
 
@@ -3193,29 +3194,33 @@ summary .sum {
 }
 
 .tr-step-inp {
-  width: 38px;
+  width: 32px;
   height: 100%;
   border: 0;
   border-left: 1px solid var(--line);
   border-right: 1px solid var(--line);
   background: transparent;
   color: var(--ink);
-  font: 600 15px var(--body);
+  font: 600 14px var(--body);
   text-align: center;
   padding: 0 2px;
 }
 
 .tr-compose-box .tr-units {
   flex: 1;
+  min-width: 0;
+  display: flex;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
 }
 
 .tr-compose-box .tr-unit {
-  min-height: 34px;
-  padding: 0 9px;
+  min-height: 36px;
+  padding: 0 7px;
   border-radius: 9px;
   background: var(--surface);
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 
 .tr-compose-box .tr-unit[aria-pressed="true"] {
@@ -3225,13 +3230,13 @@ summary .sum {
 }
 
 .tr-add-fab {
-  width: 38px;
+  width: 36px;
   height: 36px;
   border: 0;
   border-radius: 10px;
   background: #ee6b2c;
   color: #fff;
-  font: 700 22px/1 var(--body);
+  font: 700 21px/1 var(--body);
   display: grid;
   place-items: center;
   cursor: pointer;
