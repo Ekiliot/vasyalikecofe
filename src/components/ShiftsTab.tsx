@@ -157,6 +157,46 @@ export default function ShiftsTab() {
     setShowTipsInput(false);
   }, [sel]);
 
+  const selectedDayLoc = sel ? state.days[sel]?.loc : undefined;
+  const selectedDayWorking = sel ? Boolean(state.days[sel]?.w) : false;
+
+  // Live-pull shared spot cash whenever selecting a working day with a location
+  useEffect(() => {
+    if (!authenticated || !sel || !selectedDayWorking || !selectedDayLoc) return;
+    let cancelled = false;
+    void syncCloud({
+      action: "getSpotCash",
+      date: sel,
+      location: selectedDayLoc,
+    }).then((res) => {
+      if (cancelled || !res || !Array.isArray(res.sharedCash)) return;
+      const pulled = (res.sharedCash as unknown[]).filter(
+        (x): x is number => typeof x === "number" && Number.isFinite(x)
+      );
+      if (pulled.length === 0) return;
+      setState((cur) => {
+        const curDay = cur.days[sel];
+        if (!curDay || curDay.loc !== selectedDayLoc) return cur;
+        if (
+          curDay.k.length === pulled.length &&
+          curDay.k.every((v, idx) => v === pulled[idx])
+        ) {
+          return cur;
+        }
+        return {
+          ...cur,
+          days: {
+            ...cur.days,
+            [sel]: { ...curDay, k: pulled },
+          },
+        };
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [authenticated, sel, selectedDayWorking, selectedDayLoc, syncCloud]);
+
   const monthKey = `${curYear}-${String(curMonth + 1).padStart(2, "0")}`;
   const advanceVal = state.advances?.[monthKey] ?? 0;
 
@@ -182,7 +222,8 @@ export default function ShiftsTab() {
   const updateDay = (
     key: string,
     updater: (d: DayData, prev: ShiftsState) => DayData | null,
-    meta?: Partial<Pick<ShiftsState, "lastLoc" | "lastRole">>
+    meta?: Partial<Pick<ShiftsState, "lastLoc" | "lastRole">>,
+    opts?: { cashEdited?: boolean }
   ) => {
     setState((prev) => {
       const existing = prev.days[key]
@@ -195,7 +236,36 @@ export default function ShiftsTab() {
         void syncCloud({ action: "deleteShift", date: key });
       } else {
         nextDays[key] = next;
-        void syncCloud({ action: "upsertShift", date: key, day: next });
+        void syncCloud({
+          action: "upsertShift",
+          date: key,
+          day: next,
+          cashEdited: Boolean(opts?.cashEdited),
+        }).then((res) => {
+          if (
+            res &&
+            res.pulledFromSpot &&
+            Array.isArray(res.sharedCash) &&
+            res.sharedCash.length > 0
+          ) {
+            const pulled = (res.sharedCash as unknown[]).filter(
+              (x): x is number => typeof x === "number" && Number.isFinite(x)
+            );
+            if (pulled.length > 0) {
+              setState((cur) => {
+                const curDay = cur.days[key];
+                if (!curDay || curDay.loc !== next.loc) return cur;
+                return {
+                  ...cur,
+                  days: {
+                    ...cur.days,
+                    [key]: { ...curDay, k: pulled },
+                  },
+                };
+              });
+            }
+          }
+        });
       }
       if (meta && (meta.lastLoc !== undefined || meta.lastRole !== undefined)) {
         void syncCloud({ action: "updateProfile", ...meta });
@@ -234,10 +304,15 @@ export default function ShiftsTab() {
     const v = parseFloat(kassaInput.replace(",", "."));
     if (!(v > 0) || !sel) return;
     const encoded = encodeCashEntry(v, payMethod);
-    updateDay(sel, (d, prev) => {
-      const base = d.w ? d : applyShiftDefaults(d, prev);
-      return { ...base, w: true, k: [...base.k, encoded] };
-    });
+    updateDay(
+      sel,
+      (d, prev) => {
+        const base = d.w ? d : applyShiftDefaults(d, prev);
+        return { ...base, w: true, k: [...base.k, encoded] };
+      },
+      undefined,
+      { cashEdited: true }
+    );
     setKassaInput("");
   };
 
@@ -847,11 +922,16 @@ export default function ShiftsTab() {
                               aria-label={t.shifts.deleteAria}
                               onClick={() => {
                                 buzz();
-                                updateDay(sel, (d) => {
-                                  const nextK = [...d.k];
-                                  nextK.splice(i, 1);
-                                  return { ...d, k: nextK };
-                                });
+                                updateDay(
+                                  sel,
+                                  (d) => {
+                                    const nextK = [...d.k];
+                                    nextK.splice(i, 1);
+                                    return { ...d, k: nextK };
+                                  },
+                                  undefined,
+                                  { cashEdited: true }
+                                );
                               }}
                             >
                               ×

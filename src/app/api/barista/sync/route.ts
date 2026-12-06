@@ -56,14 +56,32 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true });
       }
 
+      case "getSpotCash": {
+        const date = String(body.date || "");
+        const loc = typeof body.location === "string" ? body.location.trim() : "";
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !loc) {
+          return NextResponse.json({ ok: true, sharedCash: [] });
+        }
+        const { data: existingCash } = await db
+          .from("daily_cash")
+          .select("entries")
+          .eq("location", loc)
+          .eq("shift_date", date)
+          .maybeSingle();
+
+        const sharedCash = sanitizeCashEntries(existingCash?.entries);
+        return NextResponse.json({ ok: true, sharedCash });
+      }
+
       case "upsertShift": {
         const date = String(body.date || "");
         const day = body.day;
+        const cashEdited = Boolean(body.cashEdited);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !day) {
           return NextResponse.json({ error: "invalid_payload" }, { status: 400 });
         }
 
-        const cashEntries = sanitizeCashEntries(day.k);
+        let cashEntries = sanitizeCashEntries(day.k);
         const loc = typeof day.loc === "string" && day.loc ? day.loc : null;
 
         if (!day.w && cashEntries.length === 0 && !(Number(day.tips) > 0)) {
@@ -73,6 +91,49 @@ export async function POST(req: NextRequest) {
             .eq("barista_id", baristaId)
             .eq("shift_date", date);
           return NextResponse.json({ ok: true });
+        }
+
+        let pulledFromSpot = false;
+
+        // Sync shared daily_cash by (location, shift_date) to avoid double-counting or wiping colleague's cash
+        if (loc) {
+          const { data: existingCash } = await db
+            .from("daily_cash")
+            .select("entries")
+            .eq("location", loc)
+            .eq("shift_date", date)
+            .maybeSingle();
+
+          const existingEntries = sanitizeCashEntries(existingCash?.entries);
+
+          if (!cashEdited && existingEntries.length > 0) {
+            // Colleague already entered cash for this spot on this date — inherit it!
+            cashEntries = existingEntries;
+            pulledFromSpot = true;
+          } else if (cashEdited || cashEntries.length > 0) {
+            // Explicit cash edit or first cash entry for this spot/date -> update shared daily_cash
+            await db.from("daily_cash").upsert(
+              {
+                shift_date: date,
+                location: loc,
+                entries: cashEntries,
+                updated_by: baristaId,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: "location,shift_date" }
+            );
+
+            // Also keep other baristas who worked on this spot/date in sync
+            await db
+              .from("shifts")
+              .update({
+                cash_entries: cashEntries,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("location", loc)
+              .eq("shift_date", date)
+              .neq("barista_id", baristaId);
+          }
         }
 
         await db.from("shifts").upsert(
@@ -89,21 +150,11 @@ export async function POST(req: NextRequest) {
           { onConflict: "barista_id,shift_date" }
         );
 
-        // Sync shared daily_cash by (location, shift_date) to avoid double-counting
-        if (loc) {
-          await db.from("daily_cash").upsert(
-            {
-              shift_date: date,
-              location: loc,
-              entries: cashEntries,
-              updated_by: baristaId,
-              updated_at: new Date().toISOString(),
-            },
-            { onConflict: "location,shift_date" }
-          );
-        }
-
-        return NextResponse.json({ ok: true });
+        return NextResponse.json({
+          ok: true,
+          sharedCash: cashEntries,
+          pulledFromSpot,
+        });
       }
 
       case "deleteShift": {
