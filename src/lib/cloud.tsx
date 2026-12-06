@@ -110,6 +110,246 @@ export function clearLocalLegacyData(): void {
   }
 }
 
+function tsToYmd(ts?: number): string {
+  const d = new Date(ts || Date.now());
+  return (
+    d.getFullYear() +
+    "-" +
+    String(d.getMonth() + 1).padStart(2, "0") +
+    "-" +
+    String(d.getDate()).padStart(2, "0")
+  );
+}
+
+function normItemsKey(items: unknown): string {
+  if (!Array.isArray(items)) return "";
+  return items
+    .map((it) => {
+      const obj = it as { name?: string; qty?: string } | null;
+      return `${(obj?.name || "").trim()}::${(obj?.qty || "").trim()}`;
+    })
+    .join("|");
+}
+
+function sameShiftDay(
+  localDay: {
+    w?: boolean;
+    p?: number;
+    t?: string;
+    loc?: string;
+    tips?: number;
+    k?: number[];
+  },
+  cloudDay?: CloudShiftsState["days"][string]
+): boolean {
+  if (!cloudDay || !cloudDay.w) return false;
+  const lRole = localDay.t === "s" ? "s" : "n";
+  const cRole = cloudDay.t === "s" ? "s" : "n";
+  const lPeople = Math.max(1, Math.min(10, Number(localDay.p) || 2));
+  const cPeople = Math.max(1, Math.min(10, Number(cloudDay.p) || 2));
+  const lLoc = (localDay.loc || "").trim();
+  const cLoc = (cloudDay.loc || "").trim();
+  const lTips = Math.max(0, Number(localDay.tips) || 0);
+  const cTips = Math.max(0, Number(cloudDay.tips) || 0);
+  const lCash = (Array.isArray(localDay.k) ? localDay.k : [])
+    .map(Number)
+    .filter((n) => Number.isFinite(n) && n > 0)
+    .join(",");
+  const cCash = (Array.isArray(cloudDay.k) ? cloudDay.k : [])
+    .map(Number)
+    .filter((n) => Number.isFinite(n) && n > 0)
+    .join(",");
+
+  return (
+    lRole === cRole &&
+    lPeople === cPeople &&
+    lLoc === cLoc &&
+    lTips === cTips &&
+    lCash === cCash
+  );
+}
+
+interface LocalCloudDiff {
+  hadAnyLocalRaw: boolean;
+  summary: LocalDataSummary;
+  unsavedShiftsState: Record<string, unknown> | null;
+  unsavedWriteOffs: unknown[];
+  unsavedGeneralWriteOffs: unknown[];
+  unsavedTransfers: unknown[];
+}
+
+function diffLocalAgainstCloud(bundle: CloudBundle): LocalCloudDiff {
+  const empty: LocalCloudDiff = {
+    hadAnyLocalRaw: false,
+    summary: EMPTY_LOCAL,
+    unsavedShiftsState: null,
+    unsavedWriteOffs: [],
+    unsavedGeneralWriteOffs: [],
+    unsavedTransfers: [],
+  };
+
+  try {
+    if (localStorage.getItem("like_cloud_imported") === "1") {
+      return empty;
+    }
+
+    const rawShifts = JSON.parse(localStorage.getItem("shifts_v1") || "null");
+    const rawWo = JSON.parse(localStorage.getItem("halva_history_v1") || "null");
+    const rawGwo = JSON.parse(
+      localStorage.getItem("general_writeoffs_v1") || "null"
+    );
+    const rawTr = JSON.parse(localStorage.getItem("transfers_v1") || "null");
+
+    const localDaysObj =
+      rawShifts?.days && typeof rawShifts.days === "object"
+        ? (rawShifts.days as Record<
+            string,
+            {
+              w?: boolean;
+              p?: number;
+              t?: string;
+              loc?: string;
+              tips?: number;
+              k?: number[];
+            }
+          >)
+        : {};
+    const localWoArr = Array.isArray(rawWo) ? rawWo : [];
+    const localGwoArr = Array.isArray(rawGwo) ? rawGwo : [];
+    const localTrArr = Array.isArray(rawTr) ? rawTr : [];
+
+    const hadAnyLocalRaw =
+      Object.values(localDaysObj).some((d) => Boolean(d?.w)) ||
+      localWoArr.length > 0 ||
+      localGwoArr.length > 0 ||
+      localTrArr.length > 0;
+
+    if (!hadAnyLocalRaw) return empty;
+
+    // 1. Compare shifts
+    const unsavedDays: Record<string, unknown> = {};
+    let unsavedShiftsCount = 0;
+    for (const [dateKey, lDay] of Object.entries(localDaysObj)) {
+      if (!lDay || !lDay.w) continue;
+      const cDay = bundle.shiftsState.days[dateKey];
+      if (!sameShiftDay(lDay, cDay)) {
+        unsavedDays[dateKey] = lDay;
+        unsavedShiftsCount += 1;
+      }
+    }
+
+    // 2. Compare halva write-offs
+    const cloudWoIds = new Set(bundle.writeOffs.map((w) => w.id));
+    const cloudWoSigs = new Set(
+      bundle.writeOffs.map(
+        (w) =>
+          `${tsToYmd(w.ts)}|${Math.round(w.gross)}|${Math.round(
+            w.net
+          )}|${Math.round(w.halva)}|${Math.round(w.syrup)}`
+      )
+    );
+    const unsavedWriteOffs = localWoArr.filter((w) => {
+      const obj = w as {
+        id?: string;
+        ts?: number;
+        gross?: number;
+        net?: number;
+        halva?: number;
+        syrup?: number;
+      } | null;
+      if (!obj) return false;
+      if (obj.id && cloudWoIds.has(obj.id)) return false;
+      const sig = `${tsToYmd(obj.ts)}|${Math.round(
+        Number(obj.gross) || 0
+      )}|${Math.round(Number(obj.net) || 0)}|${Math.round(
+        Number(obj.halva) || 0
+      )}|${Math.round(Number(obj.syrup) || 0)}`;
+      return !cloudWoSigs.has(sig);
+    });
+
+    // 3. Compare general write-offs
+    const cloudGwoIds = new Set(bundle.generalWriteOffs.map((g) => g.id));
+    const cloudGwoSigs = new Set(
+      bundle.generalWriteOffs.map(
+        (g) =>
+          `${g.date || tsToYmd(g.ts)}|${g.location || "—"}|${
+            g.reason || ""
+          }|${normItemsKey(g.items)}`
+      )
+    );
+    const unsavedGeneralWriteOffs = localGwoArr.filter((g) => {
+      const obj = g as {
+        id?: string;
+        ts?: number;
+        date?: string;
+        location?: string;
+        reason?: string;
+        items?: unknown[];
+      } | null;
+      if (!obj || !Array.isArray(obj.items) || obj.items.length === 0) {
+        return false;
+      }
+      if (obj.id && cloudGwoIds.has(obj.id)) return false;
+      const sig = `${obj.date || tsToYmd(obj.ts)}|${obj.location || "—"}|${
+        obj.reason || ""
+      }|${normItemsKey(obj.items)}`;
+      return !cloudGwoSigs.has(sig);
+    });
+
+    // 4. Compare transfers
+    const cloudTrIds = new Set(bundle.transfers.map((tr) => tr.id));
+    const cloudTrSigs = new Set(
+      bundle.transfers.map(
+        (tr) =>
+          `${tr.date || tsToYmd(tr.ts)}|${tr.from}|${tr.to}|${normItemsKey(
+            tr.items
+          )}`
+      )
+    );
+    const unsavedTransfers = localTrArr.filter((tr) => {
+      const obj = tr as {
+        id?: string;
+        ts?: number;
+        date?: string;
+        from?: string;
+        to?: string;
+        items?: unknown[];
+      } | null;
+      if (!obj || !obj.from || !obj.to) return false;
+      if (obj.id && cloudTrIds.has(obj.id)) return false;
+      const sig = `${obj.date || tsToYmd(obj.ts)}|${obj.from}|${
+        obj.to
+      }|${normItemsKey(obj.items)}`;
+      return !cloudTrSigs.has(sig);
+    });
+
+    const writeOffsCount =
+      unsavedWriteOffs.length + unsavedGeneralWriteOffs.length;
+    const transfersCount = unsavedTransfers.length;
+    const hasData =
+      unsavedShiftsCount > 0 || writeOffsCount > 0 || transfersCount > 0;
+
+    return {
+      hadAnyLocalRaw,
+      summary: {
+        hasData,
+        shiftsCount: unsavedShiftsCount,
+        writeOffsCount,
+        transfersCount,
+      },
+      unsavedShiftsState:
+        unsavedShiftsCount > 0 && rawShifts
+          ? { ...rawShifts, days: unsavedDays }
+          : null,
+      unsavedWriteOffs,
+      unsavedGeneralWriteOffs,
+      unsavedTransfers,
+    };
+  } catch {
+    return empty;
+  }
+}
+
 export function getLocalDataSummary(): LocalDataSummary {
   try {
     if (localStorage.getItem("like_cloud_imported") === "1") {
@@ -186,45 +426,57 @@ export function CloudProvider({ children }: { children: React.ReactNode }) {
   const [hasLocalToImport, setHasLocalToImport] = useState(false);
   const [justAutoImported, setJustAutoImported] = useState(false);
 
-  const performImportRequest = useCallback(async () => {
-    try {
-      const shiftsState = JSON.parse(
-        localStorage.getItem("shifts_v1") || "null"
-      );
-      const writeOffs = JSON.parse(
-        localStorage.getItem("halva_history_v1") || "null"
-      );
-      const generalWriteOffs = JSON.parse(
-        localStorage.getItem("general_writeoffs_v1") || "null"
-      );
-      const transfers = JSON.parse(
-        localStorage.getItem("transfers_v1") || "null"
-      );
+  const performImportRequest = useCallback(
+    async (targetBundle?: CloudBundle | null) => {
+      try {
+        const diff = targetBundle ? diffLocalAgainstCloud(targetBundle) : null;
 
-      const res = await fetch("/api/barista/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "importLocal",
-          shiftsState,
-          writeOffs,
-          generalWriteOffs,
-          transfers,
-        }),
-      });
-      if (!res.ok) return false;
-      const json = await res.json();
-      if (json && json.ok) {
-        clearLocalLegacyData();
-        setHasLocalToImport(false);
-        setLocalSummary(EMPTY_LOCAL);
-        return true;
+        if (diff && !diff.summary.hasData) {
+          clearLocalLegacyData();
+          setHasLocalToImport(false);
+          setLocalSummary(EMPTY_LOCAL);
+          return true;
+        }
+
+        const shiftsState = diff
+          ? diff.unsavedShiftsState
+          : JSON.parse(localStorage.getItem("shifts_v1") || "null");
+        const writeOffs = diff
+          ? diff.unsavedWriteOffs
+          : JSON.parse(localStorage.getItem("halva_history_v1") || "null");
+        const generalWriteOffs = diff
+          ? diff.unsavedGeneralWriteOffs
+          : JSON.parse(localStorage.getItem("general_writeoffs_v1") || "null");
+        const transfers = diff
+          ? diff.unsavedTransfers
+          : JSON.parse(localStorage.getItem("transfers_v1") || "null");
+
+        const res = await fetch("/api/barista/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "importLocal",
+            shiftsState,
+            writeOffs,
+            generalWriteOffs,
+            transfers,
+          }),
+        });
+        if (!res.ok) return false;
+        const json = await res.json();
+        if (json && json.ok) {
+          clearLocalLegacyData();
+          setHasLocalToImport(false);
+          setLocalSummary(EMPTY_LOCAL);
+          return true;
+        }
+        return false;
+      } catch {
+        return false;
       }
-      return false;
-    } catch {
-      return false;
-    }
-  }, []);
+    },
+    []
+  );
 
   const refreshBundle = useCallback(async () => {
     try {
@@ -246,37 +498,47 @@ export function CloudProvider({ children }: { children: React.ReactNode }) {
         setBundle(nextBundle);
         setAuthenticated(true);
 
-        const summary = getLocalDataSummary();
-        setLocalSummary(summary);
-        let wantAuto = false;
-        try {
-          wantAuto = localStorage.getItem("like_pending_auto_import") === "1";
-        } catch {
-          // Ignore
-        }
-        if (summary.hasData && wantAuto) {
-          const ok = await performImportRequest();
-          if (ok) {
-            setJustAutoImported(true);
-            setTimeout(() => setJustAutoImported(false), 3800);
-            const r2 = await fetch("/api/barista/auth", { cache: "no-store" });
-            if (r2.ok) {
-              const d2 = await r2.json();
-              if (d2.authenticated && d2.barista) {
-                setBundle({
-                  barista: d2.barista,
-                  shiftsState: d2.shiftsState,
-                  writeOffs: d2.writeOffs || [],
-                  generalWriteOffs: d2.generalWriteOffs || [],
-                  transfers: d2.transfers || [],
-                });
+        const diff = diffLocalAgainstCloud(nextBundle);
+        if (!diff.summary.hasData) {
+          if (diff.hadAnyLocalRaw) {
+            clearLocalLegacyData();
+          }
+          setLocalSummary(EMPTY_LOCAL);
+          setHasLocalToImport(false);
+        } else {
+          setLocalSummary(diff.summary);
+          let wantAuto = false;
+          try {
+            wantAuto = localStorage.getItem("like_pending_auto_import") === "1";
+          } catch {
+            // Ignore
+          }
+          if (wantAuto) {
+            const ok = await performImportRequest(nextBundle);
+            if (ok) {
+              setJustAutoImported(true);
+              setTimeout(() => setJustAutoImported(false), 3800);
+              const r2 = await fetch("/api/barista/auth", {
+                cache: "no-store",
+              });
+              if (r2.ok) {
+                const d2 = await r2.json();
+                if (d2.authenticated && d2.barista) {
+                  setBundle({
+                    barista: d2.barista,
+                    shiftsState: d2.shiftsState,
+                    writeOffs: d2.writeOffs || [],
+                    generalWriteOffs: d2.generalWriteOffs || [],
+                    transfers: d2.transfers || [],
+                  });
+                }
               }
+            } else {
+              setHasLocalToImport(true);
             }
           } else {
             setHasLocalToImport(true);
           }
-        } else {
-          setHasLocalToImport(summary.hasData);
         }
       } else {
         setAuthenticated(false);
@@ -300,8 +562,17 @@ export function CloudProvider({ children }: { children: React.ReactNode }) {
       setAuthenticated(true);
       setBundle(nextBundle);
 
-      const summary = getLocalDataSummary();
-      setLocalSummary(summary);
+      const diff = diffLocalAgainstCloud(nextBundle);
+      if (!diff.summary.hasData) {
+        if (diff.hadAnyLocalRaw) {
+          clearLocalLegacyData();
+        }
+        setLocalSummary(EMPTY_LOCAL);
+        setHasLocalToImport(false);
+        return;
+      }
+
+      setLocalSummary(diff.summary);
 
       let wantAuto = false;
       try {
@@ -310,8 +581,8 @@ export function CloudProvider({ children }: { children: React.ReactNode }) {
         // Ignore
       }
 
-      if (summary.hasData && wantAuto) {
-        void performImportRequest().then(async (ok) => {
+      if (wantAuto) {
+        void performImportRequest(nextBundle).then(async (ok) => {
           if (ok) {
             setJustAutoImported(true);
             setTimeout(() => setJustAutoImported(false), 3800);
@@ -321,7 +592,7 @@ export function CloudProvider({ children }: { children: React.ReactNode }) {
           }
         });
       } else {
-        setHasLocalToImport(summary.hasData);
+        setHasLocalToImport(true);
       }
     },
     [performImportRequest, refreshBundle]
@@ -346,13 +617,13 @@ export function CloudProvider({ children }: { children: React.ReactNode }) {
   );
 
   const importLocalToCloud = useCallback(async () => {
-    const ok = await performImportRequest();
+    const ok = await performImportRequest(bundle);
     if (ok) {
       await refreshBundle();
       return true;
     }
     return false;
-  }, [performImportRequest, refreshBundle]);
+  }, [performImportRequest, bundle, refreshBundle]);
 
   const dismissImport = useCallback(() => {
     clearLocalLegacyData();
