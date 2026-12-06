@@ -271,12 +271,6 @@ export default function CalculatorTab() {
     void syncCloud({ action: "deleteWriteOff", id });
   };
 
-  const handleClearHistory = () => {
-    buzz();
-    setHistory([]);
-    void syncCloud({ action: "clearWriteOffs" });
-  };
-
   const todayStats = history.reduce(
     (acc, item) => {
       if (todayKey && ymd(new Date(item.ts)) === todayKey) {
@@ -540,16 +534,6 @@ export default function CalculatorTab() {
                 <>
                   <div className="calc-pane-head">
                     <strong>{t.calc.historyTitle}</strong>
-                    {history.length > 0 && (
-                      <button
-                        type="button"
-                        className="sh-trash-btn"
-                        aria-label={t.calc.historyClear}
-                        onClick={handleClearHistory}
-                      >
-                        <TrashIcon />
-                      </button>
-                    )}
                   </div>
 
                   {history.length > 0 ? (
@@ -572,7 +556,7 @@ export default function CalculatorTab() {
                               aria-label={t.shifts.deleteAria}
                               onClick={() => handleDeleteEntry(item.id)}
                             >
-                              ×
+                              <TrashIcon />
                             </button>
                           </div>
                         </div>

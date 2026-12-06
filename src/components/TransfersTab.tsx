@@ -762,20 +762,6 @@ export default function TransfersTab() {
         <section className="card wo-util-card tr-hist-card-wrap">
           <div className="wo-hist-head">
             <span className="wo-hist-title">{t.transfers.historyTitle}</span>
-            {history.length > 0 && (
-              <button
-                type="button"
-                className="sh-trash-btn"
-                aria-label={t.transfers.historyClear}
-                onClick={() => {
-                  buzz();
-                  setHistory([]);
-                  void syncCloud({ action: "clearTransfers" });
-                }}
-              >
-                <TrashIcon />
-              </button>
-            )}
           </div>
 
           {history.length > 0 ? (
@@ -794,10 +780,10 @@ export default function TransfersTab() {
                       </span>
                       <span className="tr-spot-chip to">{rec.to}</span>
                     </div>
-                    <div className="tr-hist-btns">
+                    <div className="wo-hist-panel">
                       <button
                         type="button"
-                        className={`tr-mini-btn${
+                        className={`wo-hist-act${
                           copiedId === rec.id ? " copied" : ""
                         }`}
                         aria-label={t.transfers.copy}
@@ -815,9 +801,10 @@ export default function TransfersTab() {
                       >
                         {copiedId === rec.id ? "✓" : <CopyIcon />}
                       </button>
+                      <span className="wo-hist-sep" aria-hidden="true" />
                       <button
                         type="button"
-                        className="tr-mini-btn"
+                        className="wo-hist-act danger"
                         aria-label={t.shifts.deleteAria}
                         onClick={() => {
                           buzz();
@@ -830,7 +817,7 @@ export default function TransfersTab() {
                           });
                         }}
                       >
-                        ×
+                        <TrashIcon />
                       </button>
                     </div>
                   </div>

@@ -351,12 +351,6 @@ export default function GeneralWriteOffPanel() {
     void syncCloud({ action: "deleteGeneralWriteOff", id });
   };
 
-  const handleClear = () => {
-    buzz();
-    setHistory([]);
-    void syncCloud({ action: "clearGeneralWriteOffs" });
-  };
-
   return (
     <div className="subpanel-fade">
       <section className="card wo-simple-card">
@@ -591,16 +585,6 @@ export default function GeneralWriteOffPanel() {
         <section className="card wo-util-card">
           <div className="calc-pane-head">
             <strong>{isRo ? "Istoric casări" : "История списаний"}</strong>
-            {history.length > 0 && (
-              <button
-                type="button"
-                className="sh-trash-btn"
-                aria-label={t.calc.historyClear}
-                onClick={handleClear}
-              >
-                <TrashIcon />
-              </button>
-            )}
           </div>
 
           {history.length > 0 ? (
@@ -661,7 +645,7 @@ export default function GeneralWriteOffPanel() {
                             aria-label={t.shifts.deleteAria}
                             onClick={() => handleDelete(rec.id)}
                           >
-                            ×
+                            <TrashIcon />
                           </button>
                         </>
                       )}
