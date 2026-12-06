@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import LocationPicker, { GeminiSparkle } from "./LocationPicker";
+import { Collapse, SegmentedControl } from "./ui/IosPrimitives";
 import {
   decodeCashEntry,
   encodeCashEntry,
@@ -339,26 +340,26 @@ export default function ShiftsTab() {
           </button>
         </div>
 
-        <div className="sh-hero">
-          <div className="sh-hero-main">
-            <span className="sh-hero-lbl">
+        <div className="ios-wallet-hero">
+          <div className="ios-wallet-top">
+            <span className="ios-wallet-lbl">
               {tax || advanceVal > 0
                 ? t.shifts.netIncome
                 : t.shifts.monthIncome}
             </span>
-            <b className="sh-hero-val">{fmtMoney(finalTotal)}</b>
+            <b className="ios-wallet-val">{fmtMoney(finalTotal)}</b>
           </div>
 
-          <div className="sh-hero-pills">
-            <span className="sh-hpill">
+          <div className="ios-wallet-pills">
+            <span className="ios-wpill">
               {t.shifts.pluralShifts(cnt)}
               {sen ? ` ${t.shifts.seniorShort(sen)}` : ""}
             </span>
-            <span className="sh-hpill">
+            <span className="ios-wpill">
               {t.shifts.cashShort} {fmtMoney(tk)}
             </span>
             {tTips > 0 && (
-              <span className="sh-hpill">
+              <span className="ios-wpill accent">
                 {t.shifts.tipsRow} {fmtMoney(tTips)}
               </span>
             )}
@@ -385,37 +386,21 @@ export default function ShiftsTab() {
           </span>
         </button>
 
-        {detailsOpen && (
+        <Collapse open={detailsOpen}>
           <div className="sh-drawer">
-            <div className="sh-subtabs" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                className="sh-subtab"
-                aria-selected={detailsPane === "summary"}
-                onClick={() => {
-                  buzz();
-                  setDetailsPane("summary");
-                }}
-              >
-                {t.shifts.tabSummary}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                className="sh-subtab"
-                aria-selected={detailsPane === "rates"}
-                onClick={() => {
-                  buzz();
-                  setDetailsPane("rates");
-                }}
-              >
-                {t.shifts.tabRates}
-              </button>
-            </div>
+            <SegmentedControl
+              size="sm"
+              items={[
+                { id: "summary", label: t.shifts.tabSummary },
+                { id: "rates", label: t.shifts.tabRates },
+              ]}
+              value={detailsPane}
+              onChange={setDetailsPane}
+              className="sh-drawer-seg"
+            />
 
             {detailsPane === "summary" ? (
-              <>
+              <div className="subpanel-fade">
                 <div className="sh-group">
                   <div className="sh-grow">
                     <span className="sh-gk">{t.shifts.ratesRow}</span>
@@ -492,9 +477,9 @@ export default function ShiftsTab() {
                     ))}
                   </div>
                 )}
-              </>
+              </div>
             ) : (
-              <div className="sh-group">
+              <div className="sh-group subpanel-fade">
                 <div className="sh-grow">
                   <label className="sh-gk" htmlFor="rn">
                     {t.shifts.regularShift}
@@ -569,7 +554,7 @@ export default function ShiftsTab() {
               </div>
             )}
           </div>
-        )}
+        </Collapse>
       </section>
 
       <section className="card cal-card">
@@ -596,7 +581,10 @@ export default function ShiftsTab() {
                 (key === todayKey ? " t" : "") +
                 (key === sel ? " s" : "")
               }
-              onClick={() => setSel(key)}
+              onClick={() => {
+                buzz();
+                setSel(key);
+              }}
             >
               {dayNum}
             </button>
@@ -605,7 +593,7 @@ export default function ShiftsTab() {
       </section>
 
       {sel && (
-        <section className="card ed">
+        <section key={sel} className="card ed day-card-anim">
           {!hasDayData ? (
             <div className="ed-off">
               <div className="ed-off-text">
@@ -655,8 +643,8 @@ export default function ShiftsTab() {
                 </div>
               </div>
 
-              {selectedDay.w && (
-                <div className="sh-group" style={{ marginTop: 12 }}>
+              <Collapse open={selectedDay.w}>
+                <div className="sh-group" style={{ marginTop: 10 }}>
                   <div className="sh-grow sh-spot-row">
                     <span className="sh-gk">{t.shifts.spotLabel}</span>
                     <div className="sh-spot-pick">
@@ -750,47 +738,37 @@ export default function ShiftsTab() {
                     </div>
                   </div>
                 </div>
-              )}
+              </Collapse>
 
               <div className="sh-cash-box">
-                <div className="sh-pay-seg" role="tablist">
-                  <button
-                    type="button"
-                    role="tab"
-                    className={`sh-pay-btn cash${
-                      payMethod === "cash" ? " active" : ""
-                    }`}
-                    aria-selected={payMethod === "cash"}
-                    onClick={() => {
-                      buzz();
-                      setPayMethod("cash");
-                    }}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <rect x="2" y="6" width="20" height="12" rx="2.5" />
-                      <circle cx="12" cy="12" r="2.5" />
-                    </svg>
-                    <span>{isRo ? "Numerar" : "Наличные"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    className={`sh-pay-btn card-m${
-                      payMethod === "card" ? " active" : ""
-                    }`}
-                    aria-selected={payMethod === "card"}
-                    onClick={() => {
-                      buzz();
-                      setPayMethod("card");
-                    }}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <rect x="2" y="5" width="20" height="14" rx="2.5" />
-                      <line x1="2" y1="10" x2="22" y2="10" />
-                    </svg>
-                    <span>{isRo ? "Card" : "Карта"}</span>
-                  </button>
-                </div>
+                <SegmentedControl
+                  size="sm"
+                  items={[
+                    {
+                      id: "cash",
+                      label: isRo ? "Numerar" : "Наличные",
+                      icon: (
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <rect x="2" y="6" width="20" height="12" rx="2.5" />
+                          <circle cx="12" cy="12" r="2.5" />
+                        </svg>
+                      ),
+                    },
+                    {
+                      id: "card",
+                      label: isRo ? "Card" : "Карта",
+                      icon: (
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <rect x="2" y="5" width="20" height="14" rx="2.5" />
+                          <line x1="2" y1="10" x2="22" y2="10" />
+                        </svg>
+                      ),
+                    },
+                  ]}
+                  value={payMethod}
+                  onChange={setPayMethod}
+                  className="sh-pay-seg-ctrl"
+                />
 
                 <div className="sh-cash-row">
                   <input
@@ -904,7 +882,7 @@ export default function ShiftsTab() {
                   </>
                 )}
 
-                {tipsVisible && (
+                <Collapse open={tipsVisible}>
                   <div className="sh-tips-row">
                     <label htmlFor="day-tips">{t.shifts.tipsLabel}</label>
                     <div className="sh-inline-inp">
@@ -929,10 +907,10 @@ export default function ShiftsTab() {
                       <span>{cur}</span>
                     </div>
                   </div>
-                )}
+                </Collapse>
               </div>
 
-              {selectedDay.w && (
+              <Collapse open={selectedDay.w}>
                 <div className="sh-day-tot">
                   <div className="sh-day-tot-top">
                     <span>{t.shifts.forShift}</span>
@@ -948,7 +926,7 @@ export default function ShiftsTab() {
                     )}
                   </p>
                 </div>
-              )}
+              </Collapse>
             </>
           )}
         </section>

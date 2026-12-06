@@ -7,6 +7,7 @@ import CalculatorTab from "./CalculatorTab";
 import MenuTab from "./MenuTab";
 import ShiftsTab from "./ShiftsTab";
 import TransfersTab from "./TransfersTab";
+import { SegmentedControl } from "./ui/IosPrimitives";
 import { CloudProvider, useCloud } from "@/lib/cloud";
 import { I18nProvider, useI18n } from "@/lib/i18n";
 import { buzz } from "@/lib/utils";
@@ -20,12 +21,12 @@ function TabIcon({ id }: { id: TabId }) {
     case "calc":
       return (
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="4" y="3" width="16" height="18" rx="3" />
-          <line x1="8" y1="8" x2="16" y2="8" />
-          <circle cx="9" cy="13" r="1" fill="currentColor" stroke="none" />
-          <circle cx="15" cy="13" r="1" fill="currentColor" stroke="none" />
-          <circle cx="9" cy="17" r="1" fill="currentColor" stroke="none" />
-          <circle cx="15" cy="17" r="1" fill="currentColor" stroke="none" />
+          <rect x="4" y="3" width="16" height="18" rx="3.5" />
+          <line x1="8" y1="7.5" x2="16" y2="7.5" />
+          <circle cx="9" cy="12.5" r="1" fill="currentColor" stroke="none" />
+          <circle cx="15" cy="12.5" r="1" fill="currentColor" stroke="none" />
+          <circle cx="9" cy="16.5" r="1" fill="currentColor" stroke="none" />
+          <circle cx="15" cy="16.5" r="1" fill="currentColor" stroke="none" />
         </svg>
       );
     case "menu":
@@ -39,7 +40,7 @@ function TabIcon({ id }: { id: TabId }) {
     case "shifts":
       return (
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="3" y="5" width="18" height="16" rx="3" />
+          <rect x="3" y="5" width="18" height="16" rx="3.5" />
           <line x1="3" y1="10" x2="21" y2="10" />
           <line x1="8" y1="3" x2="8" y2="7" />
           <line x1="16" y1="3" x2="16" y2="7" />
@@ -70,6 +71,7 @@ function AppShellInner() {
     dismissImport,
   } = useCloud();
   const [activeTab, setActiveTab] = useState<TabId>("calc");
+  const [tabDir, setTabDir] = useState<"left" | "right" | null>(null);
   const [importing, setImporting] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
 
@@ -113,7 +115,9 @@ function AppShellInner() {
   }
 
   const selectTab = (id: TabId) => {
-    buzz();
+    const prevIdx = TAB_ORDER.indexOf(activeTab);
+    const nextIdx = TAB_ORDER.indexOf(id);
+    setTabDir(nextIdx > prevIdx ? "right" : "left");
     setActiveTab(id);
     try {
       localStorage.setItem("halva_tab", id);
@@ -122,14 +126,22 @@ function AppShellInner() {
     }
   };
 
-  const tabs: { id: TabId; label: string }[] = [
-    { id: "calc", label: t.tabs.calc },
-    { id: "menu", label: t.tabs.menu },
-    { id: "shifts", label: t.tabs.shifts },
-    { id: "transfers", label: t.tabs.transfers },
+  const tabItems = [
+    { id: "calc" as const, label: t.tabs.calc, icon: <TabIcon id="calc" /> },
+    { id: "menu" as const, label: t.tabs.menu, icon: <TabIcon id="menu" /> },
+    {
+      id: "shifts" as const,
+      label: t.tabs.shifts,
+      icon: <TabIcon id="shifts" />,
+    },
+    {
+      id: "transfers" as const,
+      label: t.tabs.transfers,
+      icon: <TabIcon id="transfers" />,
+    },
   ];
 
-  const activeIdx = TAB_ORDER.indexOf(activeTab);
+  const dirClass = tabDir ? ` panel-slide-${tabDir}` : "";
 
   return (
     <main ref={mainRef}>
@@ -188,11 +200,7 @@ function AppShellInner() {
                 setImporting(false);
               }}
             >
-              {importing
-                ? "…"
-                : lang === "ro"
-                  ? "Salvează"
-                  : "Сохранить"}
+              {importing ? "…" : lang === "ro" ? "Salvează" : "Сохранить"}
             </button>
             <button
               type="button"
@@ -209,30 +217,17 @@ function AppShellInner() {
         </div>
       )}
 
-      <nav className="tabs" role="tablist">
-        <span
-          className="tab-pill"
-          aria-hidden="true"
-          style={{ transform: `translateX(${activeIdx * 100}%)` }}
-        />
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            className="tab"
-            role="tab"
-            type="button"
-            aria-selected={activeTab === tab.id}
-            onClick={() => selectTab(tab.id)}
-          >
-            <TabIcon id={tab.id} />
-            <span>{tab.label}</span>
-          </button>
-        ))}
-      </nav>
+      <SegmentedControl
+        items={tabItems}
+        value={activeTab}
+        onChange={selectTab}
+        size="nav"
+        className="main-nav-seg"
+      />
 
       <div
         id="tab-calc"
-        className="panel"
+        className={`panel${activeTab === "calc" ? dirClass : ""}`}
         role="tabpanel"
         hidden={activeTab !== "calc"}
       >
@@ -241,7 +236,7 @@ function AppShellInner() {
 
       <div
         id="tab-menu"
-        className="panel"
+        className={`panel${activeTab === "menu" ? dirClass : ""}`}
         role="tabpanel"
         hidden={activeTab !== "menu"}
       >
@@ -250,7 +245,7 @@ function AppShellInner() {
 
       <div
         id="tab-shifts"
-        className="panel"
+        className={`panel${activeTab === "shifts" ? dirClass : ""}`}
         role="tabpanel"
         hidden={activeTab !== "shifts"}
       >
@@ -259,7 +254,7 @@ function AppShellInner() {
 
       <div
         id="tab-transfers"
-        className="panel"
+        className={`panel${activeTab === "transfers" ? dirClass : ""}`}
         role="tabpanel"
         hidden={activeTab !== "transfers"}
       >

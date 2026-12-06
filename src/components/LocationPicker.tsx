@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import WheelColumn, { WheelOption } from "./WheelColumn";
+import { BottomSheet, IosSearchBar } from "./ui/IosPrimitives";
 import { LOCATIONS } from "@/data/locations";
 import { fuzzyScore } from "@/lib/fuzzy";
 import { useI18n } from "@/lib/i18n";
@@ -35,13 +35,8 @@ export default function LocationPicker({
 }: LocationPickerProps) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState<string>(value || "");
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const options = useMemo<WheelOption[]>(() => {
     const q = query.trim();
@@ -59,17 +54,7 @@ export default function LocationPicker({
   }, [query, locations, t.picker.none]);
 
   useEffect(() => {
-    if (!open) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    if (options.length === 0) return;
+    if (!open || options.length === 0) return;
     if (!options.some((o) => o.value === active)) {
       setActive(options[0].value);
     }
@@ -94,79 +79,6 @@ export default function LocationPicker({
     setOpen(false);
   };
 
-  const modal =
-    open && mounted
-      ? createPortal(
-          <div
-            className="sheet-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-label={title || t.picker.title}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setOpen(false);
-            }}
-          >
-            <div className="sheet">
-              <div className="sheet-bar">
-                <button
-                  type="button"
-                  className="sheet-act ghost"
-                  onClick={value ? handleClear : () => setOpen(false)}
-                >
-                  {value ? t.picker.reset : t.picker.cancel}
-                </button>
-                <strong>{title || t.picker.title}</strong>
-                <button
-                  type="button"
-                  className="sheet-act done"
-                  onClick={handleConfirm}
-                >
-                  {t.picker.done}
-                </button>
-              </div>
-
-              <div className="search-box">
-                <input
-                  type="text"
-                  placeholder={t.picker.searchPlaceholder}
-                  aria-label={t.picker.searchPlaceholder}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-                {query && (
-                  <button
-                    type="button"
-                    className="search-clr"
-                    aria-label={t.picker.clearSearch}
-                    onClick={() => setQuery("")}
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-
-              {options.length > 0 ? (
-                <div className="wheel-wrap">
-                  <div className="wheel-highlight" aria-hidden="true" />
-                  <div className="wheel-fade top" aria-hidden="true" />
-                  <div className="wheel-fade bottom" aria-hidden="true" />
-                  <div className="wheel-cols">
-                    <WheelColumn
-                      options={options}
-                      value={active}
-                      onChange={setActive}
-                    />
-                  </div>
-                </div>
-              ) : (
-                <p className="wheel-empty">{t.picker.empty}</p>
-              )}
-            </div>
-          </div>,
-          document.body
-        )
-      : null;
-
   return (
     <>
       <button
@@ -187,7 +99,54 @@ export default function LocationPicker({
         </span>
       </button>
 
-      {modal}
+      <BottomSheet
+        open={open}
+        onClose={() => setOpen(false)}
+        ariaLabel={title || t.picker.title}
+      >
+        <div className="sheet-bar">
+          <button
+            type="button"
+            className="sheet-act ghost"
+            onClick={value ? handleClear : () => setOpen(false)}
+          >
+            {value ? t.picker.reset : t.picker.cancel}
+          </button>
+          <strong>{title || t.picker.title}</strong>
+          <button
+            type="button"
+            className="sheet-act done"
+            onClick={handleConfirm}
+          >
+            {t.picker.done}
+          </button>
+        </div>
+
+        <IosSearchBar
+          value={query}
+          onChange={setQuery}
+          placeholder={t.picker.searchPlaceholder}
+          clearLabel={t.picker.clearSearch}
+          className="sheet-search"
+        />
+
+        {options.length > 0 ? (
+          <div className="wheel-wrap">
+            <div className="wheel-highlight" aria-hidden="true" />
+            <div className="wheel-fade top" aria-hidden="true" />
+            <div className="wheel-fade bottom" aria-hidden="true" />
+            <div className="wheel-cols">
+              <WheelColumn
+                options={options}
+                value={active}
+                onChange={setActive}
+              />
+            </div>
+          </div>
+        ) : (
+          <p className="wheel-empty">{t.picker.empty}</p>
+        )}
+      </BottomSheet>
     </>
   );
 }

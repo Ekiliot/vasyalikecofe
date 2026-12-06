@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import WheelColumn, { WheelOption } from "./WheelColumn";
+import { BottomSheet } from "./ui/IosPrimitives";
 import { useI18n } from "@/lib/i18n";
 import { buzz, ymd } from "@/lib/utils";
 
@@ -28,15 +28,6 @@ export default function DatePicker({
   useEffect(() => {
     setMounted(true);
   }, []);
-
-  useEffect(() => {
-    if (!open) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [open]);
 
   const parseValue = (str: string) => {
     const parts = str.split("-").map(Number);
@@ -119,75 +110,14 @@ export default function DatePicker({
       return `${lang === "ro" ? "Azi" : "Сегодня"}, ${d} ${t.shifts.monthsShort[m]}`;
     }
     return formatted;
-  }, [value, mounted, lang, quickDate, t.shifts.monthsGen, t.shifts.monthsShort]);
-
-  const modal =
-    open && mounted
-      ? createPortal(
-          <div
-            className="sheet-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-label={lang === "ro" ? "Data" : "Дата"}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setOpen(false);
-            }}
-          >
-            <div className="sheet">
-              <div className="sheet-bar">
-                <button
-                  type="button"
-                  className="sheet-act ghost"
-                  onClick={handleQuickDate}
-                >
-                  {quickDate === "yesterday"
-                    ? lang === "ro"
-                      ? "Ieri"
-                      : "Вчера"
-                    : lang === "ro"
-                      ? "Azi"
-                      : "Сегодня"}
-                </button>
-                <strong>{lang === "ro" ? "Data" : "Дата"}</strong>
-                <button
-                  type="button"
-                  className="sheet-act done"
-                  onClick={handleConfirm}
-                >
-                  {t.picker.done}
-                </button>
-              </div>
-
-              <div className="wheel-wrap">
-                <div className="wheel-highlight" aria-hidden="true" />
-                <div className="wheel-fade top" aria-hidden="true" />
-                <div className="wheel-fade bottom" aria-hidden="true" />
-                <div className="wheel-cols">
-                  <WheelColumn
-                    options={dayOptions}
-                    value={String(Math.min(selD, daysInMonth))}
-                    onChange={(v) => setSelD(Number(v))}
-                    flex={0.7}
-                  />
-                  <WheelColumn
-                    options={monthOptions}
-                    value={String(selM)}
-                    onChange={(v) => setSelM(Number(v))}
-                    flex={1.5}
-                  />
-                  <WheelColumn
-                    options={yearOptions}
-                    value={String(selY)}
-                    onChange={(v) => setSelY(Number(v))}
-                    flex={0.95}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )
-      : null;
+  }, [
+    value,
+    mounted,
+    lang,
+    quickDate,
+    t.shifts.monthsGen,
+    t.shifts.monthsShort,
+  ]);
 
   return (
     <>
@@ -206,7 +136,61 @@ export default function DatePicker({
         </span>
       </button>
 
-      {modal}
+      <BottomSheet
+        open={open}
+        onClose={() => setOpen(false)}
+        ariaLabel={lang === "ro" ? "Data" : "Дата"}
+      >
+        <div className="sheet-bar">
+          <button
+            type="button"
+            className="sheet-act ghost"
+            onClick={handleQuickDate}
+          >
+            {quickDate === "yesterday"
+              ? lang === "ro"
+                ? "Ieri"
+                : "Вчера"
+              : lang === "ro"
+                ? "Azi"
+                : "Сегодня"}
+          </button>
+          <strong>{lang === "ro" ? "Data" : "Дата"}</strong>
+          <button
+            type="button"
+            className="sheet-act done"
+            onClick={handleConfirm}
+          >
+            {t.picker.done}
+          </button>
+        </div>
+
+        <div className="wheel-wrap">
+          <div className="wheel-highlight" aria-hidden="true" />
+          <div className="wheel-fade top" aria-hidden="true" />
+          <div className="wheel-fade bottom" aria-hidden="true" />
+          <div className="wheel-cols">
+            <WheelColumn
+              options={dayOptions}
+              value={String(Math.min(selD, daysInMonth))}
+              onChange={(v) => setSelD(Number(v))}
+              flex={0.7}
+            />
+            <WheelColumn
+              options={monthOptions}
+              value={String(selM)}
+              onChange={(v) => setSelM(Number(v))}
+              flex={1.5}
+            />
+            <WheelColumn
+              options={yearOptions}
+              value={String(selY)}
+              onChange={(v) => setSelY(Number(v))}
+              flex={0.95}
+            />
+          </div>
+        </div>
+      </BottomSheet>
     </>
   );
 }

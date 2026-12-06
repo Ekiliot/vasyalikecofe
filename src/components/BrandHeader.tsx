@@ -121,8 +121,8 @@ export default function BrandHeader() {
 
   return (
     <>
-      <header className="brand">
-        <div>
+      <header className="ios-topbar">
+        <div className="ios-topbar-left">
           <div
             ref={markRef}
             className={`mark${intro ? " intro" : ""}`}
@@ -141,9 +141,10 @@ export default function BrandHeader() {
               </span>
             ))}
           </div>
-          <p className="sub">
+
+          <div className="ios-greeting-row">
             {authenticated && bundle ? (
-              <span className="sub-user">
+              <>
                 <span className="sub-greet">
                   {period && <PeriodIcon period={period} />}
                   <span>
@@ -158,7 +159,7 @@ export default function BrandHeader() {
                 </span>
                 <button
                   type="button"
-                  className="sub-logout"
+                  className="ios-pill-ghost"
                   onClick={() => {
                     buzz();
                     logout();
@@ -166,26 +167,37 @@ export default function BrandHeader() {
                 >
                   {lang === "ro" ? "Ieșire" : "Выйти"}
                 </button>
-              </span>
+              </>
             ) : period ? (
               <span className="sub-greet">
                 <PeriodIcon period={period} />
                 <span>{getGreetingText(period, lang)}</span>
               </span>
             ) : (
-              t.sub
+              <span className="sub-greet">{t.sub}</span>
             )}
-          </p>
+          </div>
         </div>
-        <div className="brand-right">
-          <div className="lang-sw" role="group" aria-label="Language">
+
+        <div className="ios-topbar-right">
+          <div className="ios-lang-seg" role="group" aria-label="Language">
+            <span
+              className="ios-lang-pill"
+              aria-hidden="true"
+              style={{
+                transform:
+                  lang === "ro" ? "translate3d(100%,0,0)" : "translate3d(0,0,0)",
+              }}
+            />
             <button
               type="button"
               aria-pressed={lang === "ru"}
               onClick={() => {
-                buzz();
-                setLang("ru");
-                syncCloud({ action: "updateProfile", lang: "ru" });
+                if (lang !== "ru") {
+                  buzz();
+                  setLang("ru");
+                  syncCloud({ action: "updateProfile", lang: "ru" });
+                }
               }}
             >
               RU
@@ -194,14 +206,17 @@ export default function BrandHeader() {
               type="button"
               aria-pressed={lang === "ro"}
               onClick={() => {
-                buzz();
-                setLang("ro");
-                syncCloud({ action: "updateProfile", lang: "ro" });
+                if (lang !== "ro") {
+                  buzz();
+                  setLang("ro");
+                  syncCloud({ action: "updateProfile", lang: "ro" });
+                }
               }}
             >
               RO
             </button>
           </div>
+
           <button
             ref={thumbRef}
             className="thumb"

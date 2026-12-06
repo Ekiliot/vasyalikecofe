@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import DatePicker from "./DatePicker";
 import LocationPicker from "./LocationPicker";
+import { Collapse, SegmentedControl } from "./ui/IosPrimitives";
 import { LOCATIONS } from "@/data/locations";
 import { QUICK_TAGS, QuickTag, TagCategory } from "@/data/transferTags";
 import { CloudGeneralWriteOff, useCloud } from "@/lib/cloud";
@@ -321,17 +322,16 @@ export default function GeneralWriteOffPanel() {
     void syncCloud({ action: "clearGeneralWriteOffs" });
   };
 
-  const categories: { id: TagCategory; label: string }[] = [
-    { id: "milk", label: t.transfers.catMilk },
-    { id: "bar", label: t.transfers.catBar },
-    { id: "flavor", label: t.transfers.catFlavor },
-    { id: "cups", label: t.transfers.catCups },
+  const categories = [
+    { id: "milk" as const, label: t.transfers.catMilk },
+    { id: "bar" as const, label: t.transfers.catBar },
+    { id: "flavor" as const, label: t.transfers.catFlavor },
+    { id: "cups" as const, label: t.transfers.catCups },
   ];
 
   return (
-    <div className="gwo-panel">
+    <div className="subpanel-fade">
       <section className="card" style={{ marginTop: 0 }}>
-        {/* Spot + Date Header */}
         <div className="gwo-top-row">
           <div className="gwo-spot-wrap">
             <LocationPicker
@@ -349,7 +349,6 @@ export default function GeneralWriteOffPanel() {
           </div>
         </div>
 
-        {/* Optional Quick Reasons */}
         <div className="gwo-reasons">
           {REASONS.map((r) => {
             const label = isRo ? r.ro : r.ru;
@@ -371,25 +370,13 @@ export default function GeneralWriteOffPanel() {
           })}
         </div>
 
-        {/* Category Quick Tags */}
         <div className="tr-quick">
-          <div className="tr-seg-cats" role="tablist">
-            {categories.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                role="tab"
-                className="tr-seg-cat"
-                aria-selected={tagCat === cat.id}
-                onClick={() => {
-                  buzz();
-                  setTagCat(cat.id);
-                }}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            size="sm"
+            items={categories}
+            value={tagCat}
+            onChange={setTagCat}
+          />
 
           <div className="tr-quick-tags">
             {visibleTags.map((tag) => {
@@ -402,7 +389,7 @@ export default function GeneralWriteOffPanel() {
                   className={`tr-qtag${isSelected ? " active" : ""}`}
                   onClick={() => handlePickTag(tag)}
                 >
-                  {label}
+                  <span>{label}</span>
                   {tag.packMl && <small>{tag.packMl}</small>}
                 </button>
               );
@@ -410,7 +397,6 @@ export default function GeneralWriteOffPanel() {
           </div>
         </div>
 
-        {/* Composer */}
         <div className="tr-compose-box">
           <div className="tr-name-wrap">
             <input
@@ -517,8 +503,7 @@ export default function GeneralWriteOffPanel() {
           </div>
         </div>
 
-        {/* Basket */}
-        {items.length > 0 && (
+        <Collapse open={items.length > 0}>
           <div className="tr-basket">
             <div className="tr-basket-head">
               <span>
@@ -558,9 +543,8 @@ export default function GeneralWriteOffPanel() {
               ))}
             </ul>
           </div>
-        )}
+        </Collapse>
 
-        {/* Save & Copy Actions */}
         <div className="tr-actions">
           <button
             type="button"
@@ -593,7 +577,6 @@ export default function GeneralWriteOffPanel() {
         </div>
       </section>
 
-      {/* History */}
       <section className="card tr-hist-section">
         <div className="tr-hist-bar">
           <button
@@ -617,7 +600,7 @@ export default function GeneralWriteOffPanel() {
               </span>
             </span>
           </button>
-          {history.length > 0 && (
+          {histOpen && history.length > 0 && (
             <button
               type="button"
               className="sh-trash-btn"
@@ -629,7 +612,7 @@ export default function GeneralWriteOffPanel() {
           )}
         </div>
 
-        {histOpen && (
+        <Collapse open={histOpen}>
           <div className="tr-hist-body">
             {history.length > 0 ? (
               <div className="tr-hist-cards">
@@ -705,7 +688,7 @@ export default function GeneralWriteOffPanel() {
               </p>
             )}
           </div>
-        )}
+        </Collapse>
       </section>
     </div>
   );

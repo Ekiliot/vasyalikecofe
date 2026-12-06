@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { Collapse, IosSearchBar } from "./ui/IosPrimitives";
 import {
   RECIPES,
   LocalizedRecipeContent,
@@ -161,30 +162,12 @@ export default function MenuTab() {
 
   return (
     <>
-      <div className="rec-top">
-        <h2>{t.menu.title}</h2>
-        <span className="rec-count">{filtered.length}</span>
-      </div>
-
-      <div className="search-box" style={{ marginTop: 10 }}>
-        <input
-          type="text"
-          placeholder={t.menu.searchPlaceholder}
-          aria-label={t.menu.searchPlaceholder}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        {query && (
-          <button
-            type="button"
-            className="search-clr"
-            aria-label={t.picker.clearSearch}
-            onClick={() => setQuery("")}
-          >
-            ×
-          </button>
-        )}
-      </div>
+      <IosSearchBar
+        value={query}
+        onChange={setQuery}
+        placeholder={t.menu.searchPlaceholder}
+        clearLabel={t.picker.clearSearch}
+      />
 
       <div className="rec-filters" role="tablist">
         {filters.map((f) => (
@@ -256,7 +239,7 @@ export default function MenuTab() {
                   </button>
                 </div>
 
-                {isOpen && (
+                <Collapse open={isOpen}>
                   <div className="rec-body">
                     {cupRow && (
                       <div className="rec-cup-bar">
@@ -279,7 +262,7 @@ export default function MenuTab() {
                       <p>{content.how}</p>
                     </div>
                   </div>
-                )}
+                </Collapse>
               </article>
             );
           })}

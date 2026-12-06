@@ -1,9 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import DatePicker from "./DatePicker";
+import {
+  BottomSheet,
+  Collapse,
+  IosSearchBar,
+  SegmentedControl,
+} from "./ui/IosPrimitives";
 import { LOCATIONS } from "@/data/locations";
 import { fuzzyScore } from "@/lib/fuzzy";
 import { I18nProvider, useI18n } from "@/lib/i18n";
@@ -135,31 +140,32 @@ function AdminDashboardInner() {
 
   const [date, setDate] = useState<string>("");
   const [tab, setTab] = useState<AdminTab>("cash");
+  const [tabDir, setTabDir] = useState<"left" | "right" | null>(null);
   const [data, setData] = useState<OverviewPayload | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // District filter
   const [districtId, setDistrictId] = useState<string>("all");
   const [districtModalOpen, setDistrictModalOpen] = useState(false);
-  const [editingDistrictId, setEditingDistrictId] = useState<string | null>(null);
+  const [editingDistrictId, setEditingDistrictId] = useState<string | null>(
+    null
+  );
   const [distName, setDistName] = useState("");
   const [distLocs, setDistLocs] = useState<string[]>([]);
   const [distSearch, setDistSearch] = useState("");
   const [distBusy, setDistBusy] = useState(false);
 
-  // Cash selection & copy
   const [cashFilter, setCashFilter] = useState<CashFilter>("all");
-  const [selectedSpots, setSelectedSpots] = useState<Record<string, boolean>>({});
+  const [selectedSpots, setSelectedSpots] = useState<Record<string, boolean>>(
+    {}
+  );
   const [copiedMode, setCopiedMode] = useState<"full" | "sum" | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Search for write-offs / transfers
   const [searchQ, setSearchQ] = useState("");
   const [woFilter, setWoFilter] = useState<WriteOffKindFilter>("all");
   const [baristaScopeOnlyDistrict, setBaristaScopeOnlyDistrict] =
     useState(false);
 
-  // Barista management
   const [newBName, setNewBName] = useState("");
   const [newBPin, setNewBPin] = useState("");
   const [bMsg, setBMsg] = useState<{ text: string; kind: "ok" | "err" } | null>(
@@ -225,14 +231,12 @@ function AdminDashboardInner() {
     [districts, districtId]
   );
 
-  // Spots visible under the active district filter
   const scopedSpots = useMemo(() => {
     if (!activeDistrict) return LOCATIONS;
     const set = new Set(activeDistrict.locations);
     return LOCATIONS.filter((loc) => set.has(loc));
   }, [activeDistrict]);
 
-  // Sync default checkbox selection whenever district or date data updates
   useEffect(() => {
     if (!data) return;
     const next: Record<string, boolean> = {};
@@ -253,7 +257,14 @@ function AdminDashboardInner() {
     }
   };
 
-  // Baristas split by status
+  const switchAdminTab = (next: AdminTab) => {
+    const prevIdx = TAB_ORDER.indexOf(tab);
+    const nextIdx = TAB_ORDER.indexOf(next);
+    setTabDir(nextIdx > prevIdx ? "right" : "left");
+    setTab(next);
+    setSearchQ("");
+  };
+
   const { pendingBaristas, activeBaristas, disabledBaristas } = useMemo(() => {
     const all = data?.baristas || [];
     const pending: AdminBarista[] = [];
@@ -276,7 +287,6 @@ function AdminDashboardInner() {
     };
   }, [data]);
 
-  // Cash stats for scoped spots
   const cashRows = useMemo(() => {
     const map = data?.cashByLocation || {};
     return scopedSpots.map((loc) => {
@@ -373,7 +383,6 @@ function AdminDashboardInner() {
     copyTimer.current = setTimeout(() => setCopiedMode(null), 1600);
   };
 
-  // Filtered write-offs (Halva + General)
   const scopedSpotSet = useMemo(() => new Set(scopedSpots), [scopedSpots]);
 
   const filteredWriteOffs = useMemo(() => {
@@ -437,7 +446,6 @@ function AdminDashboardInner() {
   const totalHalva = filteredWriteOffs.reduce((s, w) => s + w.halva, 0);
   const totalSyrup = filteredWriteOffs.reduce((s, w) => s + w.syrup, 0);
 
-  // Filtered transfers
   const filteredTransfers = useMemo(() => {
     return (data?.transfers || []).filter((tr) => {
       if (
@@ -460,7 +468,6 @@ function AdminDashboardInner() {
     });
   }, [data, activeDistrict, scopedSpotSet, searchQ, fmtName]);
 
-  // District editor helpers
   const openNewDistrict = () => {
     buzz();
     setEditingDistrictId(null);
@@ -516,7 +523,6 @@ function AdminDashboardInner() {
     await loadOverview(date);
   };
 
-  // Barista management helpers
   const handleCreateBarista = async (e: React.FormEvent) => {
     e.preventDefault();
     setBMsg(null);
@@ -755,147 +761,36 @@ function AdminDashboardInner() {
   }, [distSearch]);
 
   const yesterdayStr = mounted ? getYesterdayYmd() : "";
-  const activeTabIdx = TAB_ORDER.indexOf(tab);
-
-  const districtModal =
-    districtModalOpen && mounted
-      ? createPortal(
-          <div
-            className="sheet-backdrop"
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setDistrictModalOpen(false);
-            }}
-          >
-            <div className="sheet adm-dist-sheet">
-              <div className="sheet-bar">
-                <button
-                  type="button"
-                  className="sheet-act ghost"
-                  onClick={() => setDistrictModalOpen(false)}
-                >
-                  {t.picker.cancel}
-                </button>
-                <strong>
-                  {editingDistrictId
-                    ? isRo
-                      ? "Editare zonă"
-                      : "Район"
-                    : isRo
-                      ? "Zonă nouă"
-                      : "Новый район"}
-                </strong>
-                <button
-                  type="button"
-                  className="sheet-act done"
-                  disabled={
-                    !distName.trim() || distLocs.length === 0 || distBusy
-                  }
-                  onClick={saveDistrict}
-                >
-                  {t.picker.done}
-                </button>
-              </div>
-
-              <div className="adm-dist-inputs">
-                <input
-                  type="text"
-                  className="adm-sheet-inp"
-                  maxLength={40}
-                  placeholder={
-                    isRo
-                      ? "Denumire (ex. Râșcani, Punctele mele)"
-                      : "Название (напр. Рышкановка, Мои точки)"
-                  }
-                  value={distName}
-                  onChange={(e) => setDistName(e.target.value)}
-                />
-                <input
-                  type="text"
-                  className="adm-sheet-inp"
-                  placeholder={t.picker.searchPlaceholder}
-                  value={distSearch}
-                  onChange={(e) => setDistSearch(e.target.value)}
-                />
-              </div>
-
-              <div className="adm-dist-meta">
-                <span>
-                  {isRo ? "Selectate" : "Выбрано"}: <b>{distLocs.length}</b> /{" "}
-                  {LOCATIONS.length}
-                </span>
-                {distLocs.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      buzz();
-                      setDistLocs([]);
-                    }}
-                  >
-                    {isRo ? "Curăță" : "Сбросить"}
-                  </button>
-                )}
-              </div>
-
-              <div className="adm-dist-list">
-                {filteredModalLocs.map((loc) => {
-                  const checked = distLocs.includes(loc);
-                  return (
-                    <button
-                      key={loc}
-                      type="button"
-                      className={`adm-loc-pick${checked ? " checked" : ""}`}
-                      onClick={() => {
-                        buzz();
-                        setDistLocs((prev) =>
-                          prev.includes(loc)
-                            ? prev.filter((x) => x !== loc)
-                            : [...prev, loc]
-                        );
-                      }}
-                    >
-                      <span>{loc}</span>
-                      <b>{checked ? "✓" : ""}</b>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {editingDistrictId && (
-                <button
-                  type="button"
-                  className="adm-dist-del"
-                  onClick={() => deleteDistrict(editingDistrictId)}
-                >
-                  {isRo ? "Șterge zona" : "Удалить район"}
-                </button>
-              )}
-            </div>
-          </div>,
-          document.body
-        )
-      : null;
+  const dirClass = tabDir ? ` panel-slide-${tabDir}` : "";
 
   return (
     <main className="adm-main">
-      {/* Header */}
-      <header className="adm-brand">
-        <div className="pin-top-glow" aria-hidden="true" />
-        <div className="adm-brand-left">
-          <div className="adm-brand-title">like</div>
-          <p className="adm-brand-sub">
+      <header className="ios-topbar">
+        <div className="ios-topbar-left">
+          <div className="mark">{["l", "i", "k", "e"]}</div>
+          <p className="auth-sub">
             {isRo ? "Panou manager" : "Панель менеджера"}
           </p>
         </div>
-        <div className="adm-brand-right">
-          <div className="lang-sw" role="group" aria-label="Language">
+
+        <div className="ios-topbar-right">
+          <div className="ios-lang-seg" role="group" aria-label="Language">
+            <span
+              className="ios-lang-pill"
+              aria-hidden="true"
+              style={{
+                transform:
+                  lang === "ro" ? "translate3d(100%,0,0)" : "translate3d(0,0,0)",
+              }}
+            />
             <button
               type="button"
               aria-pressed={lang === "ru"}
               onClick={() => {
-                buzz();
-                setLang("ru");
+                if (lang !== "ru") {
+                  buzz();
+                  setLang("ru");
+                }
               }}
             >
               RU
@@ -904,8 +799,10 @@ function AdminDashboardInner() {
               type="button"
               aria-pressed={lang === "ro"}
               onClick={() => {
-                buzz();
-                setLang("ro");
+                if (lang !== "ro") {
+                  buzz();
+                  setLang("ro");
+                }
               }}
             >
               RO
@@ -913,7 +810,7 @@ function AdminDashboardInner() {
           </div>
           <button
             type="button"
-            className="adm-out-btn"
+            className="ios-pill-ghost"
             onClick={handleAdminLogout}
           >
             {isRo ? "Ieșire" : "Выйти"}
@@ -921,15 +818,13 @@ function AdminDashboardInner() {
         </div>
       </header>
 
-      {/* Pending Barista Approvals Banner */}
-      {pendingBaristas.length > 0 && tab !== "baristas" && (
+      <Collapse open={pendingBaristas.length > 0 && tab !== "baristas"}>
         <button
           type="button"
           className="adm-pending-banner"
           onClick={() => {
             buzz();
-            setTab("baristas");
-            setSearchQ("");
+            switchAdminTab("baristas");
           }}
         >
           <span className="adm-pdot" aria-hidden="true" />
@@ -942,9 +837,8 @@ function AdminDashboardInner() {
             {isRo ? "Confirmă ›" : "Проверить ›"}
           </span>
         </button>
-      )}
+      </Collapse>
 
-      {/* District / My Spots Filter Bar */}
       <div className="adm-districts-bar">
         <div className="adm-districts">
           <button
@@ -975,7 +869,6 @@ function AdminDashboardInner() {
               type="button"
               className="adm-icon-pill"
               aria-label={isRo ? "Editează zona" : "Изменить район"}
-              title={isRo ? "Editează zona" : "Изменить район"}
               onClick={() => openEditDistrict(activeDistrict)}
             >
               <svg viewBox="0 0 24 24">
@@ -988,7 +881,6 @@ function AdminDashboardInner() {
             type="button"
             className="adm-icon-pill add"
             aria-label={isRo ? "Zonă nouă" : "Новый район"}
-            title={isRo ? "Zonă nouă" : "Новый район"}
             onClick={openNewDistrict}
           >
             +
@@ -996,7 +888,6 @@ function AdminDashboardInner() {
         </div>
       </div>
 
-      {/* Date Bar (Defaults to Yesterday, NO Today button) */}
       <section className="card adm-date-card">
         <div className="adm-date-bar">
           <button
@@ -1011,11 +902,7 @@ function AdminDashboardInner() {
             ‹
           </button>
           <div className="adm-date-mid">
-            <DatePicker
-              value={date}
-              onChange={setDate}
-              quickDate="yesterday"
-            />
+            <DatePicker value={date} onChange={setDate} quickDate="yesterday" />
           </div>
           <button
             type="button"
@@ -1043,89 +930,55 @@ function AdminDashboardInner() {
         </div>
       </section>
 
-      {/* Admin Section Tabs */}
-      <nav className="tabs adm-tabs" role="tablist">
-        <span
-          className="tab-pill"
-          aria-hidden="true"
-          style={{ transform: `translateX(${activeTabIdx * 100}%)` }}
-        />
-
-        <button
-          type="button"
-          role="tab"
-          className="tab adm-tab"
-          aria-selected={tab === "cash"}
-          onClick={() => {
-            buzz();
-            setTab("cash");
-            setSearchQ("");
-          }}
-        >
-          <svg viewBox="0 0 24 24">
-            <rect x="2" y="6" width="20" height="12" rx="3" />
-            <circle cx="12" cy="12" r="2.5" />
-          </svg>
-          <span>{isRo ? "Case" : "Кассы"}</span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          className="tab adm-tab"
-          aria-selected={tab === "writeoffs"}
-          onClick={() => {
-            buzz();
-            setTab("writeoffs");
-            setSearchQ("");
-          }}
-        >
-          <svg viewBox="0 0 24 24">
-            <path d="M9 3h6v4l3 11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L9 7V3Z" />
-            <path d="M8 13h8" />
-          </svg>
-          <span>{isRo ? "Casări" : "Списания"}</span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          className="tab adm-tab"
-          aria-selected={tab === "transfers"}
-          onClick={() => {
-            buzz();
-            setTab("transfers");
-            setSearchQ("");
-          }}
-        >
-          <svg viewBox="0 0 24 24">
-            <path d="M4 8h15m0 0-4-4m4 4-4 4" />
-            <path d="M20 16H5m0 0 4-4m-4 4 4 4" />
-          </svg>
-          <span>{isRo ? "Transfer" : "Перемещ."}</span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          className="tab adm-tab"
-          aria-selected={tab === "baristas"}
-          onClick={() => {
-            buzz();
-            setTab("baristas");
-            setSearchQ("");
-          }}
-        >
-          {pendingBaristas.length > 0 && (
-            <span className="adm-tab-badge">{pendingBaristas.length}</span>
-          )}
-          <svg viewBox="0 0 24 24">
-            <circle cx="12" cy="8" r="3.5" />
-            <path d="M5 19.5c1.5-3 4-4.5 7-4.5s5.5 1.5 7 4.5" />
-          </svg>
-          <span>{isRo ? "Barista" : "Баристы"}</span>
-        </button>
-      </nav>
+      <SegmentedControl
+        size="nav"
+        items={[
+          {
+            id: "cash",
+            label: isRo ? "Case" : "Кассы",
+            icon: (
+              <svg viewBox="0 0 24 24">
+                <rect x="2" y="6" width="20" height="12" rx="3" />
+                <circle cx="12" cy="12" r="2.5" />
+              </svg>
+            ),
+          },
+          {
+            id: "writeoffs",
+            label: isRo ? "Casări" : "Списания",
+            icon: (
+              <svg viewBox="0 0 24 24">
+                <path d="M9 3h6v4l3 11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L9 7V3Z" />
+                <path d="M8 13h8" />
+              </svg>
+            ),
+          },
+          {
+            id: "transfers",
+            label: isRo ? "Transfer" : "Перемещ.",
+            icon: (
+              <svg viewBox="0 0 24 24">
+                <path d="M4 8h15m0 0-4-4m4 4-4 4" />
+                <path d="M20 16H5m0 0 4-4m-4 4 4 4" />
+              </svg>
+            ),
+          },
+          {
+            id: "baristas",
+            label: isRo ? "Barista" : "Баристы",
+            badge: pendingBaristas.length,
+            icon: (
+              <svg viewBox="0 0 24 24">
+                <circle cx="12" cy="8" r="3.5" />
+                <path d="M5 19.5c1.5-3 4-4.5 7-4.5s5.5 1.5 7 4.5" />
+              </svg>
+            ),
+          },
+        ]}
+        value={tab}
+        onChange={switchAdminTab}
+        className="main-nav-seg"
+      />
 
       {loading && !data ? (
         <div className="card adm-loading-card">
@@ -1134,33 +987,32 @@ function AdminDashboardInner() {
         </div>
       ) : (
         <div className={`adm-body${loading ? " syncing" : ""}`}>
-          {/* TAB 1: CASH REGISTER MORNING REPORT */}
           {tab === "cash" && (
-            <section className="card adm-panel">
-              <div className="adm-hero">
-                <div className="adm-hero-top">
-                  <span className="adm-hero-lbl">
+            <section className={`card adm-panel${dirClass}`}>
+              <div className="ios-wallet-hero">
+                <div className="ios-wallet-top">
+                  <span className="ios-wallet-lbl">
                     {isRo ? "Total selectat" : "Итого выбрано"}
                   </span>
-                  <b className="adm-hero-val">{fmtMoney(selectedTotal)}</b>
+                  <b className="ios-wallet-val">{fmtMoney(selectedTotal)}</b>
                 </div>
 
                 <div className="adm-hero-prog" aria-hidden="true">
                   <span style={{ width: `${submittedPct}%` }} />
                 </div>
 
-                <div className="adm-hero-pills">
-                  <span className="sh-hpill">
+                <div className="ios-wallet-pills">
+                  <span className="ios-wpill">
                     {isRo ? "Predat" : "Сдали"}: {submittedCount} /{" "}
                     {scopedSpots.length}
                   </span>
                   {selectedTotal > 0 && (
-                    <span className="sh-hpill">
+                    <span className="ios-wpill cash">
                       {isRo ? "Num." : "Нал"}: {fmtMoney(selectedCashTotal)}
                     </span>
                   )}
                   {selectedCardTotal > 0 && (
-                    <span className="sh-hpill">
+                    <span className="ios-wpill card">
                       {isRo ? "Card" : "Карта"}: {fmtMoney(selectedCardTotal)}
                     </span>
                   )}
@@ -1210,30 +1062,16 @@ function AdminDashboardInner() {
               </div>
 
               <div className="adm-cash-tools">
-                <div className="adm-seg-filter" role="group">
-                  {(
-                    [
-                      { id: "all", label: isRo ? "Toate" : "Все" },
-                      { id: "submitted", label: isRo ? "Cu casă" : "С кассой" },
-                      { id: "missing", label: isRo ? "Lipsă" : "Не сдали" },
-                    ] as { id: CashFilter; label: string }[]
-                  ).map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      className={`adm-fbtn${
-                        cashFilter === f.id ? " active" : ""
-                      }`}
-                      aria-pressed={cashFilter === f.id}
-                      onClick={() => {
-                        buzz();
-                        setCashFilter(f.id);
-                      }}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
+                <SegmentedControl
+                  size="sm"
+                  items={[
+                    { id: "all", label: isRo ? "Toate" : "Все" },
+                    { id: "submitted", label: isRo ? "Cu casă" : "С кассой" },
+                    { id: "missing", label: isRo ? "Lipsă" : "Не сдали" },
+                  ]}
+                  value={cashFilter}
+                  onChange={setCashFilter}
+                />
 
                 <div className="adm-sel-links">
                   <button
@@ -1299,9 +1137,7 @@ function AdminDashboardInner() {
                         <span className="adm-crow-info">
                           <b>{row.loc}</b>
                           {row.baristas.length > 0 && (
-                            <small>
-                              {row.baristas.map(fmtName).join(", ")}
-                            </small>
+                            <small>{row.baristas.map(fmtName).join(", ")}</small>
                           )}
                         </span>
                         <span className="adm-crow-right">
@@ -1341,9 +1177,8 @@ function AdminDashboardInner() {
             </section>
           )}
 
-          {/* TAB 2: WRITE-OFFS (HALVA + GENERAL) */}
           {tab === "writeoffs" && (
-            <section className="card adm-panel">
+            <section className={`card adm-panel${dirClass}`}>
               <div className="adm-wo-summary three">
                 <div className="adm-wo-tile halva">
                   <span>{t.calc.partHalva}</span>
@@ -1363,69 +1198,44 @@ function AdminDashboardInner() {
                 </div>
               </div>
 
-              <div className="adm-seg-filter" style={{ marginTop: 10 }}>
-                {(
-                  [
-                    {
-                      id: "all",
-                      label: `${isRo ? "Toate" : "Все"} (${
-                        filteredGeneralWriteOffs.length +
-                        filteredWriteOffs.length
-                      })`,
-                    },
-                    {
-                      id: "general",
-                      label: `${isRo ? "Generale" : "Обычные"} (${
-                        filteredGeneralWriteOffs.length
-                      })`,
-                    },
-                    {
-                      id: "halva",
-                      label: `${isRo ? "Halva" : "Халва"} (${
-                        filteredWriteOffs.length
-                      })`,
-                    },
-                  ] as { id: WriteOffKindFilter; label: string }[]
-                ).map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    className={`adm-fbtn${woFilter === f.id ? " active" : ""}`}
-                    aria-pressed={woFilter === f.id}
-                    onClick={() => {
-                      buzz();
-                      setWoFilter(f.id);
-                    }}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                size="sm"
+                items={[
+                  {
+                    id: "all",
+                    label: `${isRo ? "Toate" : "Все"} (${
+                      filteredGeneralWriteOffs.length + filteredWriteOffs.length
+                    })`,
+                  },
+                  {
+                    id: "general",
+                    label: `${isRo ? "Generale" : "Обычные"} (${
+                      filteredGeneralWriteOffs.length
+                    })`,
+                  },
+                  {
+                    id: "halva",
+                    label: `${isRo ? "Halva" : "Халва"} (${
+                      filteredWriteOffs.length
+                    })`,
+                  },
+                ]}
+                value={woFilter}
+                onChange={setWoFilter}
+                className="adm-wo-seg"
+              />
 
-              <div className="search-box">
-                <input
-                  type="text"
-                  placeholder={
-                    isRo
-                      ? "Caută punct, barista sau produs…"
-                      : "Поиск точки, баристы или товара…"
-                  }
-                  value={searchQ}
-                  onChange={(e) => setSearchQ(e.target.value)}
-                />
-                {searchQ && (
-                  <button
-                    type="button"
-                    className="search-clr"
-                    aria-label="Clear"
-                    onClick={() => setSearchQ("")}
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
+              <IosSearchBar
+                value={searchQ}
+                onChange={setSearchQ}
+                placeholder={
+                  isRo
+                    ? "Caută punct, barista sau produs…"
+                    : "Поиск точки, баристы или товара…"
+                }
+                className="adm-search"
+              />
 
-              {/* General Write-Offs */}
               {(woFilter === "all" || woFilter === "general") &&
                 filteredGeneralWriteOffs.length > 0 && (
                   <div className="tr-hist-cards">
@@ -1462,7 +1272,6 @@ function AdminDashboardInner() {
                   </div>
                 )}
 
-              {/* Halva Write-Offs */}
               {(woFilter === "all" || woFilter === "halva") &&
                 filteredWriteOffs.length > 0 && (
                   <div className="calc-hist-cards">
@@ -1482,8 +1291,7 @@ function AdminDashboardInner() {
                           </div>
                           <span className="calc-hmeta">
                             {fmtName(w.baristaName)} · {fmt(w.net)}{" "}
-                            {t.calc.unitG} (
-                            {fmt(w.preps)} {t.calc.prepsShort}) ·{" "}
+                            {t.calc.unitG} ({fmt(w.preps)} {t.calc.prepsShort}) ·{" "}
                             {formatTime(w.createdAt)}
                           </span>
                         </div>
@@ -1507,31 +1315,17 @@ function AdminDashboardInner() {
             </section>
           )}
 
-          {/* TAB 3: TRANSFERS */}
           {tab === "transfers" && (
-            <section className="card adm-panel">
-              <div className="search-box" style={{ marginTop: 0 }}>
-                <input
-                  type="text"
-                  placeholder={
-                    isRo
-                      ? "Caută punct, barista sau poziție…"
-                      : "Поиск точки, баристы или позиции…"
-                  }
-                  value={searchQ}
-                  onChange={(e) => setSearchQ(e.target.value)}
-                />
-                {searchQ && (
-                  <button
-                    type="button"
-                    className="search-clr"
-                    aria-label="Clear"
-                    onClick={() => setSearchQ("")}
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
+            <section className={`card adm-panel${dirClass}`}>
+              <IosSearchBar
+                value={searchQ}
+                onChange={setSearchQ}
+                placeholder={
+                  isRo
+                    ? "Caută punct, barista sau poziție…"
+                    : "Поиск точки, баристы или позиции…"
+                }
+              />
 
               {filteredTransfers.length > 0 ? (
                 <div className="tr-hist-cards">
@@ -1571,10 +1365,8 @@ function AdminDashboardInner() {
             </section>
           )}
 
-          {/* TAB 4: BARISTAS */}
           {tab === "baristas" && (
-            <div className="adm-b-stack">
-              {/* Pending Approval Requests */}
+            <div className={`adm-b-stack${dirClass}`}>
               {pendingBaristas.length > 0 && (
                 <section className="card adm-panel adm-pending-box">
                   <div className="adm-sec-head">
@@ -1584,9 +1376,7 @@ function AdminDashboardInner() {
                         ? "Așteaptă confirmare"
                         : "Ожидают подтверждения"}
                     </h2>
-                    <span className="adm-sec-cnt">
-                      {pendingBaristas.length}
-                    </span>
+                    <span className="adm-sec-cnt">{pendingBaristas.length}</span>
                   </div>
 
                   <div className="adm-b-list">
@@ -1648,7 +1438,6 @@ function AdminDashboardInner() {
                 </section>
               )}
 
-              {/* Add Barista + Active List */}
               <section className="card adm-panel">
                 <div className="adm-sec-head">
                   <h2>{isRo ? "Adaugă barista" : "Добавить баристу"}</h2>
@@ -1688,7 +1477,7 @@ function AdminDashboardInner() {
                   <p className={`adm-b-msg ${bMsg.kind}`}>{bMsg.text}</p>
                 )}
 
-                <div className="adm-sec-head" style={{ marginTop: 18 }}>
+                <div className="adm-sec-head" style={{ marginTop: 16 }}>
                   <h2>{isRo ? "Activi" : "Активные"}</h2>
                   <span className="adm-sec-cnt">
                     {visibleActiveBaristas.length}
@@ -1696,35 +1485,24 @@ function AdminDashboardInner() {
                 </div>
 
                 {activeDistrict && (
-                  <div
-                    className="adm-seg-filter two"
-                    style={{ marginTop: 8 }}
-                  >
-                    <button
-                      type="button"
-                      className={`adm-fbtn${
-                        !baristaScopeOnlyDistrict ? " active" : ""
-                      }`}
-                      onClick={() => {
-                        buzz();
-                        setBaristaScopeOnlyDistrict(false);
-                      }}
-                    >
-                      {isRo ? "Toți" : "Все"} ({activeBaristas.length})
-                    </button>
-                    <button
-                      type="button"
-                      className={`adm-fbtn${
-                        baristaScopeOnlyDistrict ? " active" : ""
-                      }`}
-                      onClick={() => {
-                        buzz();
-                        setBaristaScopeOnlyDistrict(true);
-                      }}
-                    >
-                      {activeDistrict.name} ({districtBaristaCount})
-                    </button>
-                  </div>
+                  <SegmentedControl
+                    size="sm"
+                    items={[
+                      {
+                        id: "all",
+                        label: `${isRo ? "Toți" : "Все"} (${
+                          activeBaristas.length
+                        })`,
+                      },
+                      {
+                        id: "dist",
+                        label: `${activeDistrict.name} (${districtBaristaCount})`,
+                      },
+                    ]}
+                    value={baristaScopeOnlyDistrict ? "dist" : "all"}
+                    onChange={(v) => setBaristaScopeOnlyDistrict(v === "dist")}
+                    className="adm-b-dist-seg"
+                  />
                 )}
 
                 {visibleActiveBaristas.length > 0 ? (
@@ -1796,7 +1574,7 @@ function AdminDashboardInner() {
                             </div>
                           </div>
 
-                          {isResetting && (
+                          <Collapse open={isResetting}>
                             <div className="adm-pin-drawer">
                               <input
                                 type="text"
@@ -1837,9 +1615,9 @@ function AdminDashboardInner() {
                                 ×
                               </button>
                             </div>
-                          )}
+                          </Collapse>
 
-                          {isDeleting && (
+                          <Collapse open={isDeleting}>
                             <div className="adm-del-drawer">
                               <span>
                                 {isRo
@@ -1871,7 +1649,7 @@ function AdminDashboardInner() {
                                 </button>
                               </div>
                             </div>
-                          )}
+                          </Collapse>
 
                           {rowBusy && (
                             <span
@@ -1891,7 +1669,7 @@ function AdminDashboardInner() {
 
                 {disabledBaristas.length > 0 && (
                   <>
-                    <div className="adm-sec-head" style={{ marginTop: 18 }}>
+                    <div className="adm-sec-head" style={{ marginTop: 16 }}>
                       <h2>{isRo ? "Dezactivați" : "Отключённые"}</h2>
                       <span className="adm-sec-cnt">
                         {disabledBaristas.length}
@@ -1959,7 +1737,110 @@ function AdminDashboardInner() {
         </div>
       )}
 
-      {districtModal}
+      <BottomSheet
+        open={districtModalOpen}
+        onClose={() => setDistrictModalOpen(false)}
+        className="adm-dist-sheet"
+      >
+        <div className="sheet-bar">
+          <button
+            type="button"
+            className="sheet-act ghost"
+            onClick={() => setDistrictModalOpen(false)}
+          >
+            {t.picker.cancel}
+          </button>
+          <strong>
+            {editingDistrictId
+              ? isRo
+                ? "Editare zonă"
+                : "Район"
+              : isRo
+                ? "Zonă nouă"
+                : "Новый район"}
+          </strong>
+          <button
+            type="button"
+            className="sheet-act done"
+            disabled={!distName.trim() || distLocs.length === 0 || distBusy}
+            onClick={saveDistrict}
+          >
+            {t.picker.done}
+          </button>
+        </div>
+
+        <div className="adm-dist-inputs">
+          <input
+            type="text"
+            className="adm-sheet-inp"
+            maxLength={40}
+            placeholder={
+              isRo
+                ? "Denumire (ex. Râșcani, Punctele mele)"
+                : "Название (напр. Рышкановка, Мои точки)"
+            }
+            value={distName}
+            onChange={(e) => setDistName(e.target.value)}
+          />
+          <IosSearchBar
+            value={distSearch}
+            onChange={setDistSearch}
+            placeholder={t.picker.searchPlaceholder}
+          />
+        </div>
+
+        <div className="adm-dist-meta">
+          <span>
+            {isRo ? "Selectate" : "Выбрано"}: <b>{distLocs.length}</b> /{" "}
+            {LOCATIONS.length}
+          </span>
+          {distLocs.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                buzz();
+                setDistLocs([]);
+              }}
+            >
+              {isRo ? "Curăță" : "Сбросить"}
+            </button>
+          )}
+        </div>
+
+        <div className="adm-dist-list">
+          {filteredModalLocs.map((loc) => {
+            const checked = distLocs.includes(loc);
+            return (
+              <button
+                key={loc}
+                type="button"
+                className={`adm-loc-pick${checked ? " checked" : ""}`}
+                onClick={() => {
+                  buzz();
+                  setDistLocs((prev) =>
+                    prev.includes(loc)
+                      ? prev.filter((x) => x !== loc)
+                      : [...prev, loc]
+                  );
+                }}
+              >
+                <span>{loc}</span>
+                <b>{checked ? "✓" : ""}</b>
+              </button>
+            );
+          })}
+        </div>
+
+        {editingDistrictId && (
+          <button
+            type="button"
+            className="adm-dist-del"
+            onClick={() => deleteDistrict(editingDistrictId)}
+          >
+            {isRo ? "Șterge zona" : "Удалить район"}
+          </button>
+        )}
+      </BottomSheet>
     </main>
   );
 }

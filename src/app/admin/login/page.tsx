@@ -45,20 +45,19 @@ export default function AdminLoginPage() {
 
   return (
     <main className="pin-screen">
-      <div className="pin-top">
-        <div className="pin-top-glow" aria-hidden="true" />
-        <div className="pin-brand-left">
-          <div className="pin-logo mark intro" aria-label="like">
+      <header className="ios-topbar auth-topbar">
+        <div className="ios-topbar-left">
+          <div className="mark intro" aria-label="like">
             {LETTERS.map((ch, idx) => (
               <span key={idx} style={{ "--i": idx } as React.CSSProperties}>
                 {ch}
               </span>
             ))}
           </div>
-          <p className="pin-sub">Панель управления</p>
+          <p className="auth-sub">Панель управления</p>
         </div>
         <span className="adm-badge">Admin</span>
-      </div>
+      </header>
 
       <section className="card pin-card adm-login-card">
         <h2>Вход для менеджера</h2>
@@ -90,7 +89,7 @@ export default function AdminLoginPage() {
           {error && <p className="pin-err show">{error}</p>}
 
           <button type="submit" className="writeoff-btn" disabled={busy}>
-            {busy ? "Входим…" : "Войти"}
+            {busy ? <span className="pin-spin" aria-hidden="true" /> : "Войти"}
           </button>
         </form>
       </section>

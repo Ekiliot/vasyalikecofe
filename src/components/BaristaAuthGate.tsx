@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import Link from "next/link";
+import { CenterModal, Collapse, SegmentedControl } from "./ui/IosPrimitives";
 import {
   clearLocalLegacyData,
   getLocalDataSummary,
@@ -35,8 +35,8 @@ export default function BaristaAuthGate() {
   const [busy, setBusy] = useState(false);
   const [pressedKey, setPressedKey] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingInfo | null>(null);
+  const [pendingOpen, setPendingOpen] = useState(false);
   const [pendingNote, setPendingNote] = useState("");
-  const [mounted, setMounted] = useState(false);
   const [period, setPeriod] = useState<DayPeriod | null>(null);
   const [localInfo, setLocalInfo] = useState<LocalDataSummary>({
     hasData: false,
@@ -49,7 +49,6 @@ export default function BaristaAuthGate() {
   const isRo = lang === "ro";
 
   useEffect(() => {
-    setMounted(true);
     setPeriod(getDayPeriod());
     setLocalInfo(getLocalDataSummary());
     const tick = setInterval(() => setPeriod(getDayPeriod()), 60000);
@@ -92,7 +91,7 @@ export default function BaristaAuthGate() {
     setMode("register");
     setPin("");
     setError("");
-    setTimeout(() => nameInpRef.current?.focus(), 60);
+    setTimeout(() => nameInpRef.current?.focus(), 140);
   };
 
   const triggerShake = useCallback((msg: string) => {
@@ -109,25 +108,25 @@ export default function BaristaAuthGate() {
 
   const handleDigit = useCallback(
     (d: string) => {
-      if (busy || success || pending || pin.length >= 6) return;
+      if (busy || success || pendingOpen || pin.length >= 6) return;
       buzz();
       flashKey(d);
       setError("");
       setPin((prev) => prev + d);
     },
-    [busy, success, pending, pin.length]
+    [busy, success, pendingOpen, pin.length]
   );
 
   const handleBackspace = useCallback(() => {
-    if (busy || success || pending || pin.length === 0) return;
+    if (busy || success || pendingOpen || pin.length === 0) return;
     buzz();
     flashKey("back");
     setError("");
     setPin((prev) => prev.slice(0, -1));
-  }, [busy, success, pending, pin.length]);
+  }, [busy, success, pendingOpen, pin.length]);
 
   const handleSubmit = useCallback(async () => {
-    if (busy || success || pending) return;
+    if (busy || success || pendingOpen) return;
     if (pin.length < 4 || pin.length > 6) {
       triggerShake(
         isRo
@@ -172,6 +171,7 @@ export default function BaristaAuthGate() {
           justCreated: true,
         });
         setPendingNote("");
+        setPendingOpen(true);
         setBusy(false);
         return;
       }
@@ -184,6 +184,7 @@ export default function BaristaAuthGate() {
             justCreated: false,
           });
           setPendingNote("");
+          setPendingOpen(true);
           setBusy(false);
           return;
         }
@@ -221,13 +222,24 @@ export default function BaristaAuthGate() {
             generalWriteOffs: data.generalWriteOffs || [],
             transfers: data.transfers || [],
           });
-        }, 360);
+        }, 340);
       }
     } catch {
       triggerShake(isRo ? "Fără conexiune" : "Нет связи с сервером");
       setBusy(false);
     }
-  }, [busy, success, pending, pin, mode, name, isRo, triggerShake, setBundleFromAuth]);
+  }, [
+    busy,
+    success,
+    pendingOpen,
+    pin,
+    mode,
+    name,
+    isRo,
+    localInfo.hasData,
+    triggerShake,
+    setBundleFromAuth,
+  ]);
 
   const handleCheckApproval = async () => {
     if (!pending || busy) return;
@@ -242,7 +254,7 @@ export default function BaristaAuthGate() {
       });
       const data = await res.json();
       if (res.ok && data.authenticated && data.barista) {
-        setPending(null);
+        setPendingOpen(false);
         setSuccess(true);
         buzz();
         setTimeout(() => {
@@ -263,7 +275,7 @@ export default function BaristaAuthGate() {
             : "Пока ещё ждём подтверждения менеджера…"
         );
       } else if (data.error === "wrong_pin") {
-        setPending(null);
+        setPendingOpen(false);
         setPin("");
         setMode("login");
         triggerShake(
@@ -281,9 +293,8 @@ export default function BaristaAuthGate() {
     }
   };
 
-  // Support physical keyboard input on desktop (when not typing in the Name field)
   useEffect(() => {
-    if (pending) return;
+    if (pendingOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
       if (activeTag === "INPUT") {
@@ -306,100 +317,31 @@ export default function BaristaAuthGate() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [pending, handleDigit, handleBackspace, handleSubmit, pin.length]);
+  }, [pendingOpen, handleDigit, handleBackspace, handleSubmit, pin.length]);
 
   const canSubmit = pin.length >= 4 && !busy && !success;
 
-  const pendingModal =
-    pending && mounted
-      ? createPortal(
-          <div
-            className="pin-modal-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="pending-modal-title"
-          >
-            <div className="pin-modal-box">
-              <div className="pin-pending-orb" aria-hidden="true">
-                <span className="pin-pending-ring" />
-                <svg viewBox="0 0 24 24">
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M12 7v5l3 2" />
-                </svg>
-              </div>
-
-              {pending.name && (
-                <span className="pin-modal-user">
-                  {localizeName(pending.name, lang)}
-                </span>
-              )}
-
-              <h2 id="pending-modal-title" className="pin-pending-title">
-                {isRo
-                  ? "Așteaptă confirmarea managerului"
-                  : "Ожидайте подтверждения менеджера"}
-              </h2>
-
-              <p className="pin-pending-desc">
-                {pending.justCreated
-                  ? isRo
-                    ? "Contul tău a fost creat și trimis spre aprobare. După confirmare apasă butonul de mai jos sau intră cu PIN-ul tău."
-                    : "Аккаунт создан и отправлен на проверку. Как только менеджер подтвердит — нажми кнопку ниже или войди по своему PIN."
-                  : isRo
-                    ? "Contul tău încă nu a fost confirmat de manager. Încearcă din nou puțin mai târziu."
-                    : "Твой аккаунт пока не подтверждён менеджером. Нажми «Проверить статус» чуть позже."}
-              </p>
-
-              {pendingNote && <p className="pin-pending-note">{pendingNote}</p>}
-
-              <button
-                type="button"
-                className="writeoff-btn pin-pending-check"
-                disabled={busy}
-                onClick={handleCheckApproval}
-              >
-                {busy ? (
-                  <span className="pin-spin" aria-hidden="true" />
-                ) : isRo ? (
-                  "Verifică statusul"
-                ) : (
-                  "Проверить статус"
-                )}
-              </button>
-
-              <button
-                type="button"
-                className="chip wide ghost pin-pending-back"
-                onClick={() => {
-                  buzz();
-                  setPending(null);
-                  setPendingNote("");
-                  setPin("");
-                  setMode("login");
-                  setError("");
-                }}
-              >
-                {isRo ? "Închide" : "Закрыть"}
-              </button>
-            </div>
-          </div>,
-          document.body
-        )
-      : null;
+  const closePendingModal = () => {
+    buzz();
+    setPendingOpen(false);
+    setPendingNote("");
+    setPin("");
+    setMode("login");
+    setError("");
+  };
 
   return (
     <main className={`pin-screen${success ? " pin-out" : ""}`}>
-      <div className="pin-top">
-        <div className="pin-top-glow" aria-hidden="true" />
-        <div className="pin-brand-left">
-          <div className="pin-logo mark intro" aria-label="like">
+      <header className="ios-topbar auth-topbar">
+        <div className="ios-topbar-left">
+          <div className="mark intro" aria-label="like">
             {LETTERS.map((ch, idx) => (
               <span key={idx} style={{ "--i": idx } as React.CSSProperties}>
                 {ch}
               </span>
             ))}
           </div>
-          <p className="pin-sub">
+          <p className="auth-sub">
             {period
               ? getGreetingText(period, lang)
               : isRo
@@ -408,13 +350,23 @@ export default function BaristaAuthGate() {
           </p>
         </div>
 
-        <div className="lang-sw pin-lang" role="group" aria-label="Language">
+        <div className="ios-lang-seg" role="group" aria-label="Language">
+          <span
+            className="ios-lang-pill"
+            aria-hidden="true"
+            style={{
+              transform:
+                lang === "ro" ? "translate3d(100%,0,0)" : "translate3d(0,0,0)",
+            }}
+          />
           <button
             type="button"
             aria-pressed={lang === "ru"}
             onClick={() => {
-              buzz();
-              setLang("ru");
+              if (lang !== "ru") {
+                buzz();
+                setLang("ru");
+              }
             }}
           >
             RU
@@ -423,16 +375,18 @@ export default function BaristaAuthGate() {
             type="button"
             aria-pressed={lang === "ro"}
             onClick={() => {
-              buzz();
-              setLang("ro");
+              if (lang !== "ro") {
+                buzz();
+                setLang("ro");
+              }
             }}
           >
             RO
           </button>
         </div>
-      </div>
+      </header>
 
-      {!pending && localInfo.hasData && mode === "login" && (
+      <Collapse open={!pendingOpen && localInfo.hasData && mode === "login"}>
         <div className="pin-local-card">
           <div className="pin-local-top">
             <span className="pin-local-ico" aria-hidden="true">
@@ -449,7 +403,9 @@ export default function BaristaAuthGate() {
             <button
               type="button"
               className="pin-local-close"
-              aria-label={isRo ? "Șterge datele vechi" : "Удалить старые данные"}
+              aria-label={
+                isRo ? "Șterge datele vechi" : "Удалить старые данные"
+              }
               onClick={() => {
                 buzz();
                 clearLocalLegacyData();
@@ -479,170 +435,201 @@ export default function BaristaAuthGate() {
               : "Создать аккаунт и сохранить →"}
           </button>
         </div>
-      )}
+      </Collapse>
 
       <section className={`card pin-card${success ? " success" : ""}`}>
-          <div className="pin-mode-bar" role="tablist">
-            <span
-              className="pin-mode-pill"
-              aria-hidden="true"
-              style={{
-                transform:
-                  mode === "register" ? "translateX(100%)" : "translateX(0%)",
+        <SegmentedControl
+          items={[
+            { id: "login", label: isRo ? "Intrare PIN" : "Вход по PIN" },
+            { id: "register", label: isRo ? "Barista nou" : "Новый бариста" },
+          ]}
+          value={mode}
+          onChange={(m) => {
+            setMode(m);
+            setPin("");
+            setError("");
+          }}
+        />
+
+        <p className="pin-title">
+          {success
+            ? isRo
+              ? "Bine ai venit!"
+              : "Добро пожаловать!"
+            : mode === "login"
+              ? isRo
+                ? "Introdu PIN-ul tău (4–6 cifre)"
+                : "Введи свой PIN-код (4–6 цифр)"
+              : isRo
+                ? "Nume + PIN · acces după confirmarea managerului"
+                : "Имя + PIN · вход после подтверждения менеджера"}
+        </p>
+
+        <Collapse open={mode === "register"}>
+          <div className="pin-name-wrap">
+            {localInfo.hasData && (
+              <div className="pin-local-pill">
+                ✓{" "}
+                {isRo
+                  ? `Datele locale (${formatLocalParts()}) se vor salva după confirmare`
+                  : `Данные (${formatLocalParts()}) перенесутся в облако после входа`}
+              </div>
+            )}
+            <input
+              ref={nameInpRef}
+              type="text"
+              className="pin-name-inp"
+              maxLength={40}
+              placeholder={
+                isRo ? "Numele tău (ex. Vasia)" : "Твоё имя (напр. Вася)"
+              }
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setError("");
               }}
             />
-            <button
-              type="button"
-              role="tab"
-              className="pin-mode-btn"
-              aria-selected={mode === "login"}
-              onClick={() => {
-                buzz();
-                setMode("login");
-                setPin("");
-                setError("");
-              }}
-            >
-              {isRo ? "Intrare PIN" : "Вход по PIN"}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              className="pin-mode-btn"
-              aria-selected={mode === "register"}
-              onClick={() => {
-                buzz();
-                setMode("register");
-                setPin("");
-                setError("");
-              }}
-            >
-              {isRo ? "Barista nou" : "Новый бариста"}
-            </button>
           </div>
+        </Collapse>
 
-          <p className="pin-title">
-            {success
-              ? isRo
-                ? "Bine ai venit!"
-                : "Добро пожаловать!"
-              : mode === "login"
-                ? isRo
-                  ? "Introdu PIN-ul tău (4–6 cifre)"
-                  : "Введи свой PIN-код (4–6 цифр)"
-                : isRo
-                  ? "Nume + PIN · acces după confirmarea managerului"
-                  : "Имя + PIN · вход после подтверждения менеджера"}
-          </p>
-
-          {mode === "register" && (
-            <div className="pin-name-wrap">
-              {localInfo.hasData && (
-                <div className="pin-local-pill">
-                  ✓{" "}
-                  {isRo
-                    ? `Datele locale (${formatLocalParts()}) se vor salva după confirmare`
-                    : `Данные (${formatLocalParts()}) перенесутся в облако после входа`}
-                </div>
-              )}
-              <input
-                ref={nameInpRef}
-                type="text"
-                className="pin-name-inp"
-                maxLength={40}
-                placeholder={
-                  isRo ? "Numele tău (ex. Vasia)" : "Твоё имя (напр. Вася)"
-                }
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  setError("");
-                }}
+        <div
+          className={`pin-dots${shake ? " shake" : ""}${
+            success ? " ok" : ""
+          }`}
+          aria-label="PIN"
+        >
+          {[0, 1, 2, 3, 4, 5].map((idx) => {
+            const isFilled = idx < pin.length;
+            const isNext = idx === pin.length && !success;
+            return (
+              <span
+                key={idx}
+                className={`pin-dot${isFilled ? " filled" : ""}${
+                  isNext ? " next" : ""
+                }${idx >= 4 ? " opt" : ""}`}
               />
-            </div>
-          )}
+            );
+          })}
+        </div>
 
-          <div
-            className={`pin-dots${shake ? " shake" : ""}${
-              success ? " ok" : ""
-            }`}
-            aria-label="PIN"
-          >
-            {[0, 1, 2, 3, 4, 5].map((idx) => {
-              const isFilled = idx < pin.length;
-              const isNext = idx === pin.length && !success;
-              return (
-                <span
-                  key={idx}
-                  className={`pin-dot${isFilled ? " filled" : ""}${
-                    isNext ? " next" : ""
-                  }${idx >= 4 ? " opt" : ""}`}
-                />
-              );
-            })}
-          </div>
+        <p className={`pin-err${error ? " show" : ""}`}>{error || "\u00A0"}</p>
 
-          <p className={`pin-err${error ? " show" : ""}`}>
-            {error || "\u00A0"}
-          </p>
-
-          <div className="pin-pad">
-            {KEYS.map((k, idx) => (
-              <button
-                key={k}
-                type="button"
-                className={`pin-key${pressedKey === k ? " tap" : ""}`}
-                style={{ "--k": idx } as React.CSSProperties}
-                disabled={busy || success}
-                onClick={() => handleDigit(k)}
-              >
-                {k}
-              </button>
-            ))}
+        <div className="pin-pad">
+          {KEYS.map((k, idx) => (
             <button
+              key={k}
               type="button"
-              className={`pin-key fn${pressedKey === "back" ? " tap" : ""}`}
-              style={{ "--k": 9 } as React.CSSProperties}
-              disabled={busy || success || pin.length === 0}
-              aria-label="Backspace"
-              onClick={handleBackspace}
-            >
-              ⌫
-            </button>
-            <button
-              type="button"
-              className={`pin-key${pressedKey === "0" ? " tap" : ""}`}
-              style={{ "--k": 10 } as React.CSSProperties}
+              className={`pin-key${pressedKey === k ? " tap" : ""}`}
+              style={{ "--k": idx } as React.CSSProperties}
               disabled={busy || success}
-              onClick={() => handleDigit("0")}
+              onClick={() => handleDigit(k)}
             >
-              0
+              {k}
             </button>
-            <button
-              type="button"
-              className={`pin-key ok${canSubmit ? " ready" : ""}${
-                success ? " done" : ""
-              }${pressedKey === "ok" ? " tap" : ""}`}
-              style={{ "--k": 11 } as React.CSSProperties}
-              disabled={!canSubmit}
-              aria-label={isRo ? "Intră" : "Войти"}
-              onClick={handleSubmit}
-            >
-              {busy && !success ? (
-                <span className="pin-spin" aria-hidden="true" />
-              ) : (
-                "✓"
-              )}
-            </button>
-          </div>
-        </section>
+          ))}
+          <button
+            type="button"
+            className={`pin-key fn${pressedKey === "back" ? " tap" : ""}`}
+            style={{ "--k": 9 } as React.CSSProperties}
+            disabled={busy || success || pin.length === 0}
+            aria-label="Backspace"
+            onClick={handleBackspace}
+          >
+            ⌫
+          </button>
+          <button
+            type="button"
+            className={`pin-key${pressedKey === "0" ? " tap" : ""}`}
+            style={{ "--k": 10 } as React.CSSProperties}
+            disabled={busy || success}
+            onClick={() => handleDigit("0")}
+          >
+            0
+          </button>
+          <button
+            type="button"
+            className={`pin-key ok${canSubmit ? " ready" : ""}${
+              success ? " done" : ""
+            }${pressedKey === "ok" ? " tap" : ""}`}
+            style={{ "--k": 11 } as React.CSSProperties}
+            disabled={!canSubmit}
+            aria-label={isRo ? "Intră" : "Войти"}
+            onClick={handleSubmit}
+          >
+            {busy && !success ? (
+              <span className="pin-spin" aria-hidden="true" />
+            ) : (
+              "✓"
+            )}
+          </button>
+        </div>
+      </section>
 
       <Link href="/admin/login" className="pin-admin-link">
         <span>{isRo ? "Intrare manager" : "Вход для менеджера"}</span>
         <span aria-hidden="true">›</span>
       </Link>
 
-      {pendingModal}
+      <CenterModal
+        open={pendingOpen}
+        onClose={closePendingModal}
+        ariaLabelledBy="pending-modal-title"
+      >
+        <div className="pin-pending-orb" aria-hidden="true">
+          <span className="pin-pending-ring" />
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3 2" />
+          </svg>
+        </div>
+
+        {pending?.name && (
+          <span className="pin-modal-user">
+            {localizeName(pending.name, lang)}
+          </span>
+        )}
+
+        <h2 id="pending-modal-title" className="pin-pending-title">
+          {isRo
+            ? "Așteaptă confirmarea managerului"
+            : "Ожидайте подтверждения менеджера"}
+        </h2>
+
+        <p className="pin-pending-desc">
+          {pending?.justCreated
+            ? isRo
+              ? "Contul tău a fost creat și trimis spre aprobare. După confirmare apasă butonul de mai jos sau intră cu PIN-ul tău."
+              : "Аккаунт создан и отправлен на проверку. Как только менеджер подтвердит — нажми кнопку ниже или войди по своему PIN."
+            : isRo
+              ? "Contul tău încă nu a fost confirmat de manager. Încearcă din nou puțin mai târziu."
+              : "Твой аккаунт пока не подтверждён менеджером. Нажми «Проверить статус» чуть позже."}
+        </p>
+
+        {pendingNote && <p className="pin-pending-note">{pendingNote}</p>}
+
+        <button
+          type="button"
+          className="writeoff-btn pin-pending-check"
+          disabled={busy}
+          onClick={handleCheckApproval}
+        >
+          {busy ? (
+            <span className="pin-spin" aria-hidden="true" />
+          ) : isRo ? (
+            "Verifică statusul"
+          ) : (
+            "Проверить статус"
+          )}
+        </button>
+
+        <button
+          type="button"
+          className="chip wide ghost pin-pending-back"
+          onClick={closePendingModal}
+        >
+          {isRo ? "Închide" : "Закрыть"}
+        </button>
+      </CenterModal>
     </main>
   );
 }

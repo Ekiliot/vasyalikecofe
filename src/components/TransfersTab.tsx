@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import DatePicker from "./DatePicker";
 import LocationPicker from "./LocationPicker";
+import { Collapse, SegmentedControl } from "./ui/IosPrimitives";
 import { TRANSFER_LOCATIONS } from "@/data/locations";
 import {
   QUICK_TAGS,
@@ -204,7 +205,6 @@ export default function TransfersTab() {
     buzz();
     const label = lang === "ro" ? tag.ro : tag.ru;
     if (selectedTag?.id === tag.id && itemName === label) {
-      // Tapping the same tag again bumps quantity +1 without opening keyboard!
       const curNum = parseFloat(itemQty.replace(",", "."));
       const nextNum = Number.isFinite(curNum) ? curNum + 1 : 1;
       setItemQty(String(nextNum));
@@ -348,6 +348,7 @@ export default function TransfersTab() {
     };
     setHistory((prev) => [record, ...prev].slice(0, 100));
     setItems([]);
+    setHistOpen(true);
     setSavedToast(true);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setSavedToast(false), 1600);
@@ -363,11 +364,11 @@ export default function TransfersTab() {
     });
   };
 
-  const categories: { id: TagCategory; label: string }[] = [
-    { id: "milk", label: t.transfers.catMilk },
-    { id: "bar", label: t.transfers.catBar },
-    { id: "flavor", label: t.transfers.catFlavor },
-    { id: "cups", label: t.transfers.catCups },
+  const categories = [
+    { id: "milk" as const, label: t.transfers.catMilk },
+    { id: "bar" as const, label: t.transfers.catBar },
+    { id: "flavor" as const, label: t.transfers.catFlavor },
+    { id: "cups" as const, label: t.transfers.catCups },
   ];
 
   return (
@@ -380,7 +381,6 @@ export default function TransfersTab() {
           </div>
         </div>
 
-        {/* Sleek Horizontal Boarding-Pass Route Bar */}
         <div className="tr-ticket">
           <div className="tr-slot">
             <span className="tr-slot-head">
@@ -422,25 +422,13 @@ export default function TransfersTab() {
           </div>
         </div>
 
-        {/* Category Filter & Quick Tags */}
         <div className="tr-quick">
-          <div className="tr-seg-cats" role="tablist">
-            {categories.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                role="tab"
-                className="tr-seg-cat"
-                aria-selected={tagCat === c.id}
-                onClick={() => {
-                  buzz();
-                  setTagCat(c.id);
-                }}
-              >
-                {c.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            size="sm"
+            items={categories}
+            value={tagCat}
+            onChange={setTagCat}
+          />
 
           <div className="tr-quick-tags">
             {visibleTags.map((tag) => {
@@ -461,7 +449,6 @@ export default function TransfersTab() {
           </div>
         </div>
 
-        {/* Unified Item Composer Box */}
         <div className="tr-compose-box">
           <div className="tr-name-wrap">
             <input
@@ -570,8 +557,7 @@ export default function TransfersTab() {
           )}
         </div>
 
-        {/* Current Basket */}
-        {items.length > 0 && (
+        <Collapse open={items.length > 0}>
           <div className="tr-basket">
             <div className="tr-basket-head">
               <span>{t.transfers.basketTitle(items.length)}</span>
@@ -604,7 +590,7 @@ export default function TransfersTab() {
               ))}
             </ul>
           </div>
-        )}
+        </Collapse>
 
         <div className="tr-actions">
           <button
@@ -633,7 +619,6 @@ export default function TransfersTab() {
         </div>
       </section>
 
-      {/* Clean History Card */}
       <section className="card tr-hist-section">
         <div className="tr-hist-bar">
           <button
@@ -672,7 +657,7 @@ export default function TransfersTab() {
           )}
         </div>
 
-        {histOpen && (
+        <Collapse open={histOpen}>
           <div className="tr-hist-body">
             {history.length > 0 ? (
               <div className="tr-hist-cards">
@@ -746,7 +731,7 @@ export default function TransfersTab() {
               </p>
             )}
           </div>
-        )}
+        </Collapse>
       </section>
     </>
   );
