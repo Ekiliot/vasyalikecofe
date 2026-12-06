@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
   getLocalDataSummary,
@@ -32,6 +33,7 @@ export default function BaristaAuthGate() {
   const [pressedKey, setPressedKey] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingInfo | null>(null);
   const [pendingNote, setPendingNote] = useState("");
+  const [mounted, setMounted] = useState(false);
   const [localInfo, setLocalInfo] = useState<LocalDataSummary>({
     hasData: false,
     shiftsCount: 0,
@@ -43,6 +45,7 @@ export default function BaristaAuthGate() {
   const isRo = lang === "ro";
 
   useEffect(() => {
+    setMounted(true);
     setLocalInfo(getLocalDataSummary());
   }, []);
 
@@ -300,6 +303,81 @@ export default function BaristaAuthGate() {
 
   const canSubmit = pin.length >= 4 && !busy && !success;
 
+  const pendingModal =
+    pending && mounted
+      ? createPortal(
+          <div
+            className="pin-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pending-modal-title"
+          >
+            <div className="pin-modal-box">
+              <div className="pin-pending-orb" aria-hidden="true">
+                <span className="pin-pending-ring" />
+                <svg viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3 2" />
+                </svg>
+              </div>
+
+              {pending.name && (
+                <span className="pin-modal-user">{pending.name}</span>
+              )}
+
+              <h2 id="pending-modal-title" className="pin-pending-title">
+                {isRo
+                  ? "Așteaptă confirmarea managerului"
+                  : "Ожидайте подтверждения менеджера"}
+              </h2>
+
+              <p className="pin-pending-desc">
+                {pending.justCreated
+                  ? isRo
+                    ? "Contul tău a fost creat și trimis spre aprobare. După confirmare apasă butonul de mai jos sau intră cu PIN-ul tău."
+                    : "Аккаунт создан и отправлен на проверку. Как только менеджер подтвердит — нажми кнопку ниже или войди по своему PIN."
+                  : isRo
+                    ? "Contul tău încă nu a fost confirmat de manager. Încearcă din nou puțin mai târziu."
+                    : "Твой аккаунт пока не подтверждён менеджером. Нажми «Проверить статус» чуть позже."}
+              </p>
+
+              {pendingNote && <p className="pin-pending-note">{pendingNote}</p>}
+
+              <button
+                type="button"
+                className="writeoff-btn pin-pending-check"
+                disabled={busy}
+                onClick={handleCheckApproval}
+              >
+                {busy ? (
+                  <span className="pin-spin" aria-hidden="true" />
+                ) : isRo ? (
+                  "Verifică statusul"
+                ) : (
+                  "Проверить статус"
+                )}
+              </button>
+
+              <button
+                type="button"
+                className="chip wide ghost pin-pending-back"
+                onClick={() => {
+                  buzz();
+                  setPending(null);
+                  setPendingNote("");
+                  setPin("");
+                  setMode("login");
+                  setError("");
+                }}
+              >
+                {isRo ? "Închide" : "Закрыть"}
+              </button>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
   return (
     <main className={`pin-screen${success ? " pin-out" : ""}`}>
       <div className="pin-top">
@@ -373,66 +451,7 @@ export default function BaristaAuthGate() {
         </div>
       )}
 
-      {pending ? (
-        <section className="card pin-card pin-pending-card">
-          <div className="pin-pending-orb" aria-hidden="true">
-            <span className="pin-pending-ring" />
-            <svg viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 7v5l3 2" />
-            </svg>
-          </div>
-
-          <h2 className="pin-pending-title">
-            {pending.justCreated
-              ? isRo
-                ? `Cerere trimisă${pending.name ? `, ${pending.name}` : ""}`
-                : `Заявка отправлена${pending.name ? `, ${pending.name}` : ""}`
-              : isRo
-                ? `Așteaptă confirmare${pending.name ? `, ${pending.name}` : ""}`
-                : `Ожидает подтверждения${pending.name ? `, ${pending.name}` : ""}`}
-          </h2>
-
-          <p className="pin-pending-desc">
-            {isRo
-              ? "Managerul trebuie să confirme contul tău. După confirmare apasă butonul de mai jos sau intră cu PIN-ul tău."
-              : "Менеджер должен подтвердить твой аккаунт. Как только доступ откроют — нажми кнопку ниже или войди по своему PIN."}
-          </p>
-
-          {pendingNote && <p className="pin-pending-note">{pendingNote}</p>}
-
-          <button
-            type="button"
-            className="writeoff-btn pin-pending-check"
-            disabled={busy}
-            onClick={handleCheckApproval}
-          >
-            {busy ? (
-              <span className="pin-spin" aria-hidden="true" />
-            ) : isRo ? (
-              "Verifică statusul"
-            ) : (
-              "Проверить статус"
-            )}
-          </button>
-
-          <button
-            type="button"
-            className="chip wide ghost pin-pending-back"
-            onClick={() => {
-              buzz();
-              setPending(null);
-              setPendingNote("");
-              setPin("");
-              setMode("login");
-              setError("");
-            }}
-          >
-            {isRo ? "Înapoi la PIN" : "Ввести другой PIN"}
-          </button>
-        </section>
-      ) : (
-        <section className={`card pin-card${success ? " success" : ""}`}>
+      <section className={`card pin-card${success ? " success" : ""}`}>
           <div className="pin-mode-bar" role="tablist">
             <span
               className="pin-mode-pill"
@@ -587,12 +606,13 @@ export default function BaristaAuthGate() {
             </button>
           </div>
         </section>
-      )}
 
       <Link href="/admin/login" className="pin-admin-link">
         <span>{isRo ? "Intrare manager" : "Вход для менеджера"}</span>
         <span aria-hidden="true">›</span>
       </Link>
+
+      {pendingModal}
     </main>
   );
 }

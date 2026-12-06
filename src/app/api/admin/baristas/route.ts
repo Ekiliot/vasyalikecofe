@@ -103,6 +103,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
+    if (action === "delete") {
+      const id = String(body?.id || "");
+      if (!id) {
+        return NextResponse.json({ error: "missing_id" }, { status: 400 });
+      }
+      const { error } = await db.from("baristas").delete().eq("id", id);
+      if (error) {
+        return NextResponse.json({ error: "delete_failed" }, { status: 500 });
+      }
+      return NextResponse.json({ ok: true });
+    }
+
     if (action === "toggleActive") {
       const id = String(body?.id || "");
       const isActive = Boolean(body?.isActive);

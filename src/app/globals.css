@@ -4098,7 +4098,59 @@ summary .sum {
   color: #fff;
 }
 
-/* --- Pending Approval Screen --- */
+/* --- Pending Approval Modal --- */
+.pin-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  z-index: 10000;
+  background: rgba(18, 25, 18, 0.58);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  animation: fadeIn 0.2s ease both;
+}
+
+.pin-modal-box {
+  width: 100%;
+  max-width: 360px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1.5px solid rgba(238, 107, 44, 0.45);
+  border-radius: 26px;
+  padding: 26px 20px 20px;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.34);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  animation: modalPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes modalPop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.pin-modal-user {
+  display: inline-flex;
+  padding: 3px 12px;
+  margin-bottom: 8px;
+  border-radius: 999px;
+  background: rgba(238, 107, 44, 0.14);
+  color: #ee6b2c;
+  font: 600 12.5px/1.3 var(--body);
+}
+
 .pin-pending-card {
   display: flex;
   flex-direction: column;
@@ -5479,6 +5531,52 @@ summary .sum {
   background: rgba(179, 38, 30, 0.08);
   color: var(--warn);
   font-size: 17px;
+}
+
+.adm-sm-btn.del-txt {
+  border-color: rgba(179, 38, 30, 0.32);
+  background: rgba(179, 38, 30, 0.07);
+  color: var(--warn);
+}
+
+.adm-sm-btn.del-txt.active {
+  border-color: var(--warn);
+  background: rgba(179, 38, 30, 0.15);
+  color: var(--warn);
+}
+
+.adm-sm-btn.danger-solid {
+  background: var(--warn);
+  border-color: var(--warn);
+  color: #fff;
+}
+
+.adm-del-drawer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px 10px;
+  border-top: 1px solid rgba(179, 38, 30, 0.22);
+  background: rgba(179, 38, 30, 0.06);
+  animation: slide 0.18s ease both;
+}
+
+.adm-del-drawer span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-del-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
 }
 
 .adm-pin-drawer {

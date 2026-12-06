@@ -160,9 +160,10 @@ function AdminDashboardInner() {
   );
   const [bBusy, setBBusy] = useState<{
     id: string;
-    action: "toggle" | "approve" | "reject" | "pin";
+    action: "toggle" | "approve" | "reject" | "pin" | "delete";
   } | null>(null);
   const [resetTargetId, setResetTargetId] = useState<string | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [resetPinVal, setResetPinVal] = useState("");
 
   const [mounted, setMounted] = useState(false);
@@ -621,6 +622,38 @@ function AdminDashboardInner() {
         kind: "ok",
         text: isRo ? "PIN actualizat" : "PIN обновлён",
       });
+    } finally {
+      setBBusy(null);
+    }
+  };
+
+  const handleDeleteBarista = async (b: AdminBarista) => {
+    if (bBusy) return;
+    setBBusy({ id: b.id, action: "delete" });
+    setBMsg(null);
+    buzz();
+    try {
+      const res = await fetch("/api/admin/baristas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", id: b.id }),
+      });
+      if (res.ok) {
+        setDeleteTargetId(null);
+        setResetTargetId((cur) => (cur === b.id ? null : cur));
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                baristas: prev.baristas.filter((x) => x.id !== b.id),
+              }
+            : prev
+        );
+        setBMsg({
+          kind: "ok",
+          text: isRo ? `${b.name} șters` : `${b.name} удалён`,
+        });
+      }
     } finally {
       setBBusy(null);
     }
@@ -1624,6 +1657,7 @@ function AdminDashboardInner() {
                   <div className="adm-b-list">
                     {visibleActiveBaristas.map((b) => {
                       const isResetting = resetTargetId === b.id;
+                      const isDeleting = deleteTargetId === b.id;
                       const rowBusy = bBusy?.id === b.id;
                       const mainSpot = b.primary_loc || b.last_loc;
                       return (
@@ -1658,6 +1692,7 @@ function AdminDashboardInner() {
                                 disabled={Boolean(bBusy)}
                                 onClick={() => {
                                   buzz();
+                                  setDeleteTargetId(null);
                                   setResetTargetId(isResetting ? null : b.id);
                                   setResetPinVal("");
                                 }}
@@ -1666,16 +1701,22 @@ function AdminDashboardInner() {
                               </button>
                               <button
                                 type="button"
-                                className="adm-sm-btn"
+                                className={`adm-sm-btn del-txt${
+                                  isDeleting ? " active" : ""
+                                }`}
                                 disabled={Boolean(bBusy)}
-                                onClick={() => handleToggleActive(b)}
+                                onClick={() => {
+                                  buzz();
+                                  setResetTargetId(null);
+                                  setDeleteTargetId(isDeleting ? null : b.id);
+                                }}
                               >
-                                {rowBusy && bBusy?.action === "toggle" ? (
+                                {rowBusy && bBusy?.action === "delete" ? (
                                   <span className="adm-btn-spin" />
                                 ) : isRo ? (
-                                  "Blochează"
+                                  "Șterge"
                                 ) : (
-                                  "Выкл"
+                                  "Удалить"
                                 )}
                               </button>
                             </div>
@@ -1721,6 +1762,40 @@ function AdminDashboardInner() {
                               >
                                 ×
                               </button>
+                            </div>
+                          )}
+
+                          {isDeleting && (
+                            <div className="adm-del-drawer">
+                              <span>
+                                {isRo
+                                  ? `Ștergi contul lui ${b.name}?`
+                                  : `Удалить баристу ${b.name}?`}
+                              </span>
+                              <div className="adm-del-acts">
+                                <button
+                                  type="button"
+                                  className="adm-sm-btn danger-solid"
+                                  disabled={Boolean(bBusy)}
+                                  onClick={() => handleDeleteBarista(b)}
+                                >
+                                  {rowBusy && bBusy?.action === "delete" ? (
+                                    <span className="adm-btn-spin light" />
+                                  ) : isRo ? (
+                                    "Da, șterge"
+                                  ) : (
+                                    "Удалить"
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="adm-sm-btn"
+                                  disabled={Boolean(bBusy)}
+                                  onClick={() => setDeleteTargetId(null)}
+                                >
+                                  {t.picker.cancel}
+                                </button>
+                              </div>
                             </div>
                           )}
 
@@ -1776,6 +1851,19 @@ function AdminDashboardInner() {
                                   "Activează"
                                 ) : (
                                   "Вкл"
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                className="adm-sm-btn danger"
+                                disabled={Boolean(bBusy)}
+                                aria-label={isRo ? "Șterge" : "Удалить"}
+                                onClick={() => handleDeleteBarista(b)}
+                              >
+                                {rowBusy && bBusy?.action === "delete" ? (
+                                  <span className="adm-btn-spin" />
+                                ) : (
+                                  "×"
                                 )}
                               </button>
                             </div>
