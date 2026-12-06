@@ -3,10 +3,41 @@
 import { useEffect, useRef, useState } from "react";
 import FlappyCup from "./FlappyCup";
 import { useCloud } from "@/lib/cloud";
+import { DayPeriod, getDayPeriod, getGreetingText } from "@/lib/greeting";
 import { useI18n } from "@/lib/i18n";
 import { buzz } from "@/lib/utils";
 
 const LETTERS = ["l", "i", "k", "e"];
+
+function PeriodIcon({ period }: { period: DayPeriod }) {
+  switch (period) {
+    case "morning":
+      return (
+        <svg className="sub-period-ico" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 4v3M5.6 7.6l2.1 2.1M18.4 7.6l-2.1 2.1M4 16h16M7 16a5 5 0 0 1 10 0" />
+        </svg>
+      );
+    case "day":
+      return (
+        <svg className="sub-period-ico" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" />
+        </svg>
+      );
+    case "evening":
+      return (
+        <svg className="sub-period-ico" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 16h16M7 16a5 5 0 0 1 10 0M6 20h12M12 5v4" />
+        </svg>
+      );
+    case "night":
+      return (
+        <svg className="sub-period-ico" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" />
+        </svg>
+      );
+  }
+}
 
 export default function BrandHeader() {
   const { lang, setLang, t } = useI18n();
@@ -14,6 +45,7 @@ export default function BrandHeader() {
   const [intro, setIntro] = useState(true);
   const [liked, setLiked] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
+  const [period, setPeriod] = useState<DayPeriod | null>(null);
   const markRef = useRef<HTMLDivElement>(null);
   const thumbRef = useRef<HTMLButtonElement>(null);
   const hopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -21,8 +53,11 @@ export default function BrandHeader() {
   const longPressed = useRef(false);
 
   useEffect(() => {
+    setPeriod(getDayPeriod());
+    const tick = setInterval(() => setPeriod(getDayPeriod()), 60000);
     const tmr = setTimeout(() => setIntro(false), 1100);
     return () => {
+      clearInterval(tick);
       clearTimeout(tmr);
       if (hopTimer.current) clearTimeout(hopTimer.current);
       if (holdTimer.current) clearTimeout(holdTimer.current);
@@ -108,7 +143,14 @@ export default function BrandHeader() {
           <p className="sub">
             {authenticated && bundle ? (
               <span className="sub-user">
-                <span>{bundle.barista.name}</span>
+                <span className="sub-greet">
+                  {period && <PeriodIcon period={period} />}
+                  <span>
+                    {period
+                      ? getGreetingText(period, lang, bundle.barista.name)
+                      : bundle.barista.name}
+                  </span>
+                </span>
                 <button
                   type="button"
                   className="sub-logout"
@@ -119,6 +161,11 @@ export default function BrandHeader() {
                 >
                   {lang === "ro" ? "Ieșire" : "Выйти"}
                 </button>
+              </span>
+            ) : period ? (
+              <span className="sub-greet">
+                <PeriodIcon period={period} />
+                <span>{getGreetingText(period, lang)}</span>
               </span>
             ) : (
               t.sub

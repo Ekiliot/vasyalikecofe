@@ -9,6 +9,7 @@ import {
   LocalDataSummary,
   useCloud,
 } from "@/lib/cloud";
+import { DayPeriod, getDayPeriod, getGreetingText } from "@/lib/greeting";
 import { useI18n } from "@/lib/i18n";
 import { buzz } from "@/lib/utils";
 
@@ -35,6 +36,7 @@ export default function BaristaAuthGate() {
   const [pending, setPending] = useState<PendingInfo | null>(null);
   const [pendingNote, setPendingNote] = useState("");
   const [mounted, setMounted] = useState(false);
+  const [period, setPeriod] = useState<DayPeriod | null>(null);
   const [localInfo, setLocalInfo] = useState<LocalDataSummary>({
     hasData: false,
     shiftsCount: 0,
@@ -47,7 +49,10 @@ export default function BaristaAuthGate() {
 
   useEffect(() => {
     setMounted(true);
+    setPeriod(getDayPeriod());
     setLocalInfo(getLocalDataSummary());
+    const tick = setInterval(() => setPeriod(getDayPeriod()), 60000);
+    return () => clearInterval(tick);
   }, []);
 
   const formatLocalParts = () => {
@@ -392,7 +397,11 @@ export default function BaristaAuthGate() {
             ))}
           </div>
           <p className="pin-sub">
-            {isRo ? "Acces rapid barista" : "Быстрый вход баристы"}
+            {period
+              ? getGreetingText(period, lang)
+              : isRo
+                ? "Acces rapid barista"
+                : "Быстрый вход баристы"}
           </p>
         </div>
 
