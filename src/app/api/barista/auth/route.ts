@@ -250,8 +250,8 @@ export async function POST(req: NextRequest) {
 
       const { data: created, error: cErr } = await db
         .from("baristas")
-        .insert({ name, pin_hash: pinHash })
-        .select("id")
+        .insert({ name, pin_hash: pinHash, is_active: false })
+        .select("id, name")
         .single();
 
       if (cErr || !created) {
@@ -259,30 +259,31 @@ export async function POST(req: NextRequest) {
       }
 
       clearFailedPin(ip);
-      const bundle = await loadBaristaBundle(created.id);
-      const res = NextResponse.json({
+      return NextResponse.json({
         configured: true,
-        authenticated: true,
-        ...bundle,
+        authenticated: false,
+        pendingApproval: true,
+        baristaName: created.name,
       });
-      res.cookies.set(
-        BARISTA_COOKIE,
-        signBaristaSession(created.id),
-        buildSessionCookieOptions()
-      );
-      return res;
     }
 
     // PIN-only login
     const { data: barista } = await db
       .from("baristas")
-      .select("id, is_active")
+      .select("id, name, is_active")
       .eq("pin_hash", pinHash)
       .maybeSingle();
 
-    if (!barista || !barista.is_active) {
+    if (!barista) {
       recordFailedPin(ip);
       return NextResponse.json({ error: "wrong_pin" }, { status: 401 });
+    }
+
+    if (!barista.is_active) {
+      return NextResponse.json(
+        { error: "pending_approval", baristaName: barista.name },
+        { status: 403 }
+      );
     }
 
     clearFailedPin(ip);

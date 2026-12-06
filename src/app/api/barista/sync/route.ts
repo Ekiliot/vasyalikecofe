@@ -17,6 +17,16 @@ export async function POST(req: NextRequest) {
     const action = String(body?.action || "");
     const db = getSupabaseAdmin();
 
+    const { data: baristaRow } = await db
+      .from("baristas")
+      .select("is_active")
+      .eq("id", baristaId)
+      .maybeSingle();
+
+    if (!baristaRow || !baristaRow.is_active) {
+      return NextResponse.json({ error: "inactive" }, { status: 403 });
+    }
+
     switch (action) {
       case "updateProfile": {
         const patch: Record<string, unknown> = {};

@@ -53,6 +53,7 @@ interface AdminBarista {
   id: string;
   name: string;
   is_active: boolean;
+  status?: "active" | "pending" | "disabled";
   last_loc: string | null;
   created_at: string;
 }
@@ -67,6 +68,8 @@ interface OverviewPayload {
   districts: District[];
 }
 
+const TAB_ORDER: AdminTab[] = ["cash", "writeoffs", "transfers", "baristas"];
+
 function getYesterdayYmd(): string {
   const d = new Date();
   d.setDate(d.getDate() - 1);
@@ -77,6 +80,28 @@ function shiftDateYmd(dateStr: string, deltaDays: number): string {
   const [y, m, dd] = dateStr.split("-").map(Number);
   const d = new Date(y, m - 1, dd + deltaDays);
   return ymd(d);
+}
+
+function formatTime(iso: string): string {
+  try {
+    const d = new Date(iso);
+    return `${String(d.getHours()).padStart(2, "0")}:${String(
+      d.getMinutes()
+    ).padStart(2, "0")}`;
+  } catch {
+    return "";
+  }
+}
+
+function formatCreatedShort(iso: string, monthsShort: string[]): string {
+  try {
+    const d = new Date(iso);
+    return `${d.getDate()} ${monthsShort[d.getMonth()]} · ${String(
+      d.getHours()
+    ).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  } catch {
+    return "";
+  }
 }
 
 function AdminDashboardInner() {
@@ -112,7 +137,10 @@ function AdminDashboardInner() {
   // Barista management
   const [newBName, setNewBName] = useState("");
   const [newBPin, setNewBPin] = useState("");
-  const [bMsg, setBMsg] = useState("");
+  const [bMsg, setBMsg] = useState<{ text: string; kind: "ok" | "err" } | null>(
+    null
+  );
+  const [bBusyId, setBBusyId] = useState<string | null>(null);
   const [resetTargetId, setResetTargetId] = useState<string | null>(null);
   const [resetPinVal, setResetPinVal] = useState("");
 
@@ -132,27 +160,30 @@ function AdminDashboardInner() {
     };
   }, []);
 
-  const loadOverview = useCallback(async (targetDate: string) => {
-    if (!targetDate) return;
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/admin/overview?date=${targetDate}`, {
-        cache: "no-store",
-      });
-      if (res.status === 401) {
-        router.replace("/admin/login");
-        return;
+  const loadOverview = useCallback(
+    async (targetDate: string) => {
+      if (!targetDate) return;
+      setLoading(true);
+      try {
+        const res = await fetch(`/api/admin/overview?date=${targetDate}`, {
+          cache: "no-store",
+        });
+        if (res.status === 401) {
+          router.replace("/admin/login");
+          return;
+        }
+        if (res.ok) {
+          const json: OverviewPayload = await res.json();
+          setData(json);
+        }
+      } catch {
+        // Ignore
+      } finally {
+        setLoading(false);
       }
-      if (res.ok) {
-        const json: OverviewPayload = await res.json();
-        setData(json);
-      }
-    } catch {
-      // Ignore
-    } finally {
-      setLoading(false);
-    }
-  }, [router]);
+    },
+    [router]
+  );
 
   useEffect(() => {
     if (date) loadOverview(date);
@@ -193,6 +224,29 @@ function AdminDashboardInner() {
     }
   };
 
+  // Baristas split by status
+  const { pendingBaristas, activeBaristas, disabledBaristas } = useMemo(() => {
+    const all = data?.baristas || [];
+    const pending: AdminBarista[] = [];
+    const active: AdminBarista[] = [];
+    const disabled: AdminBarista[] = [];
+    for (const b of all) {
+      const st = b.status ?? (b.is_active ? "active" : "pending");
+      if (st === "pending") pending.push(b);
+      else if (st === "active") active.push(b);
+      else disabled.push(b);
+    }
+    pending.sort(
+      (a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+    return {
+      pendingBaristas: pending,
+      activeBaristas: active,
+      disabledBaristas: disabled,
+    };
+  }, [data]);
+
   // Cash stats for scoped spots
   const cashRows = useMemo(() => {
     const map = data?.cashByLocation || {};
@@ -208,6 +262,10 @@ function AdminDashboardInner() {
   }, [data, scopedSpots]);
 
   const submittedCount = cashRows.filter((r) => r.total > 0).length;
+  const submittedPct =
+    scopedSpots.length > 0
+      ? Math.round((submittedCount / scopedSpots.length) * 100)
+      : 0;
 
   const visibleCashRows = useMemo(() => {
     if (cashFilter === "submitted") return cashRows.filter((r) => r.total > 0);
@@ -263,14 +321,17 @@ function AdminDashboardInner() {
   const scopedSpotSet = useMemo(() => new Set(scopedSpots), [scopedSpots]);
 
   const filteredWriteOffs = useMemo(() => {
-    const list = (data?.writeOffs || []).filter((w) => {
-      if (activeDistrict && w.location !== "—" && !scopedSpotSet.has(w.location)) {
+    return (data?.writeOffs || []).filter((w) => {
+      if (
+        activeDistrict &&
+        w.location !== "—" &&
+        !scopedSpotSet.has(w.location)
+      ) {
         return false;
       }
       if (!searchQ.trim()) return true;
       return fuzzyScore(searchQ, [w.location, w.baristaName]) !== null;
     });
-    return list;
   }, [data, activeDistrict, scopedSpotSet, searchQ]);
 
   const totalHalva = filteredWriteOffs.reduce((s, w) => s + w.halva, 0);
@@ -357,7 +418,7 @@ function AdminDashboardInner() {
   // Barista management helpers
   const handleCreateBarista = async (e: React.FormEvent) => {
     e.preventDefault();
-    setBMsg("");
+    setBMsg(null);
     buzz();
     const res = await fetch("/api/admin/baristas", {
       method: "POST",
@@ -370,26 +431,84 @@ function AdminDashboardInner() {
     });
     const json = await res.json();
     if (!res.ok) {
-      setBMsg(
-        json.error === "pin_taken"
-          ? isRo
-            ? "PIN deja ocupat"
-            : "Этот PIN уже занят"
-          : isRo
-            ? "Verifică numele și PIN-ul (4–6 cifre)"
-            : "Проверь имя и PIN (4–6 цифр)"
-      );
+      setBMsg({
+        kind: "err",
+        text:
+          json.error === "pin_taken"
+            ? isRo
+              ? "PIN deja ocupat"
+              : "Этот PIN уже занят"
+            : isRo
+              ? "Verifică numele și PIN-ul (4–6 cifre)"
+              : "Проверь имя и PIN (4–6 цифр)",
+      });
       return;
     }
     setNewBName("");
     setNewBPin("");
-    setBMsg(isRo ? "Barista adăugat" : "Бариста добавлен");
+    setBMsg({
+      kind: "ok",
+      text: isRo ? "Barista adăugat" : "Бариста добавлен",
+    });
     await loadOverview(date);
+  };
+
+  const handleApproveBarista = async (b: AdminBarista) => {
+    if (bBusyId) return;
+    setBBusyId(b.id);
+    setBMsg(null);
+    buzz();
+    try {
+      const res = await fetch("/api/admin/baristas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "approve", id: b.id }),
+      });
+      if (res.ok) {
+        setBMsg({
+          kind: "ok",
+          text: isRo
+            ? `${b.name} confirmat`
+            : `${b.name} — доступ открыт`,
+        });
+        await loadOverview(date);
+      }
+    } finally {
+      setBBusyId(null);
+    }
+  };
+
+  const handleRejectBarista = async (b: AdminBarista) => {
+    if (bBusyId) return;
+    setBBusyId(b.id);
+    setBMsg(null);
+    buzz();
+    try {
+      const res = await fetch("/api/admin/baristas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reject", id: b.id }),
+      });
+      if (res.ok) {
+        setBMsg({
+          kind: "ok",
+          text: isRo
+            ? `Cererea lui ${b.name} respinsă`
+            : `Заявка ${b.name} отклонена`,
+        });
+        await loadOverview(date);
+      }
+    } finally {
+      setBBusyId(null);
+    }
   };
 
   const handleResetPin = async (id: string) => {
     if (!/^\d{4,6}$/.test(resetPinVal.trim())) {
-      setBMsg(isRo ? "PIN: 4–6 cifre" : "PIN должен быть 4–6 цифр");
+      setBMsg({
+        kind: "err",
+        text: isRo ? "PIN: 4–6 cifre" : "PIN должен быть 4–6 цифр",
+      });
       return;
     }
     buzz();
@@ -404,34 +523,45 @@ function AdminDashboardInner() {
     });
     const json = await res.json();
     if (!res.ok) {
-      setBMsg(
-        json.error === "pin_taken"
-          ? isRo
-            ? "PIN deja ocupat"
-            : "Этот PIN уже занят"
-          : isRo
-            ? "Eroare"
-            : "Ошибка"
-      );
+      setBMsg({
+        kind: "err",
+        text:
+          json.error === "pin_taken"
+            ? isRo
+              ? "PIN deja ocupat"
+              : "Этот PIN уже занят"
+            : isRo
+              ? "Eroare"
+              : "Ошибка",
+      });
       return;
     }
     setResetTargetId(null);
     setResetPinVal("");
-    setBMsg(isRo ? "PIN actualizat" : "PIN обновлён");
+    setBMsg({
+      kind: "ok",
+      text: isRo ? "PIN actualizat" : "PIN обновлён",
+    });
   };
 
   const handleToggleActive = async (b: AdminBarista) => {
+    if (bBusyId) return;
+    setBBusyId(b.id);
     buzz();
-    await fetch("/api/admin/baristas", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "toggleActive",
-        id: b.id,
-        isActive: !b.is_active,
-      }),
-    });
-    await loadOverview(date);
+    try {
+      await fetch("/api/admin/baristas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "toggleActive",
+          id: b.id,
+          isActive: !b.is_active,
+        }),
+      });
+      await loadOverview(date);
+    } finally {
+      setBBusyId(null);
+    }
   };
 
   const handleAdminLogout = async () => {
@@ -447,6 +577,7 @@ function AdminDashboardInner() {
   }, [distSearch]);
 
   const yesterdayStr = mounted ? getYesterdayYmd() : "";
+  const activeTabIdx = TAB_ORDER.indexOf(tab);
 
   const districtModal =
     districtModalOpen && mounted
@@ -471,16 +602,18 @@ function AdminDashboardInner() {
                 <strong>
                   {editingDistrictId
                     ? isRo
-                      ? "Editează zona"
-                      : "Изменить район"
+                      ? "Editare zonă"
+                      : "Район"
                     : isRo
-                      ? "Zonă / Punctele mele"
-                      : "Новый район / Мои точки"}
+                      ? "Zonă nouă"
+                      : "Новый район"}
                 </strong>
                 <button
                   type="button"
                   className="sheet-act done"
-                  disabled={!distName.trim() || distLocs.length === 0 || distBusy}
+                  disabled={
+                    !distName.trim() || distLocs.length === 0 || distBusy
+                  }
                   onClick={saveDistrict}
                 >
                   {t.picker.done}
@@ -490,7 +623,7 @@ function AdminDashboardInner() {
               <div className="adm-dist-inputs">
                 <input
                   type="text"
-                  className="tr-name-inp"
+                  className="adm-sheet-inp"
                   maxLength={40}
                   placeholder={
                     isRo
@@ -502,11 +635,29 @@ function AdminDashboardInner() {
                 />
                 <input
                   type="text"
-                  className="tr-name-inp"
+                  className="adm-sheet-inp"
                   placeholder={t.picker.searchPlaceholder}
                   value={distSearch}
                   onChange={(e) => setDistSearch(e.target.value)}
                 />
+              </div>
+
+              <div className="adm-dist-meta">
+                <span>
+                  {isRo ? "Selectate" : "Выбрано"}: <b>{distLocs.length}</b> /{" "}
+                  {LOCATIONS.length}
+                </span>
+                {distLocs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      buzz();
+                      setDistLocs([]);
+                    }}
+                  >
+                    {isRo ? "Curăță" : "Сбросить"}
+                  </button>
+                )}
               </div>
 
               <div className="adm-dist-list">
@@ -536,8 +687,7 @@ function AdminDashboardInner() {
               {editingDistrictId && (
                 <button
                   type="button"
-                  className="chip wide ghost"
-                  style={{ marginTop: 10 }}
+                  className="adm-dist-del"
                   onClick={() => deleteDistrict(editingDistrictId)}
                 >
                   {isRo ? "Șterge zona" : "Удалить район"}
@@ -551,14 +701,16 @@ function AdminDashboardInner() {
 
   return (
     <main className="adm-main">
-      <header className="brand adm-brand">
-        <div>
+      {/* Header */}
+      <header className="adm-brand">
+        <div className="pin-top-glow" aria-hidden="true" />
+        <div className="adm-brand-left">
           <div className="adm-brand-title">like</div>
-          <p className="sub">
-            {isRo ? "Panou administrator" : "Панель администратора"}
+          <p className="adm-brand-sub">
+            {isRo ? "Panou manager" : "Панель менеджера"}
           </p>
         </div>
-        <div className="brand-right">
+        <div className="adm-brand-right">
           <div className="lang-sw" role="group" aria-label="Language">
             <button
               type="button"
@@ -591,46 +743,79 @@ function AdminDashboardInner() {
         </div>
       </header>
 
+      {/* Pending Barista Approvals Banner */}
+      {pendingBaristas.length > 0 && tab !== "baristas" && (
+        <button
+          type="button"
+          className="adm-pending-banner"
+          onClick={() => {
+            buzz();
+            setTab("baristas");
+            setSearchQ("");
+          }}
+        >
+          <span className="adm-pdot" aria-hidden="true" />
+          <span className="adm-pbanner-txt">
+            {isRo
+              ? `Cereri noi de acces: ${pendingBaristas.length}`
+              : `Новые заявки на доступ: ${pendingBaristas.length}`}
+          </span>
+          <span className="adm-pbanner-cta">
+            {isRo ? "Confirmă ›" : "Проверить ›"}
+          </span>
+        </button>
+      )}
+
       {/* District / My Spots Filter Bar */}
-      <div className="adm-districts">
-        <button
-          type="button"
-          className={`rec-fchip${districtId === "all" ? " active" : ""}`}
-          onClick={() => selectDistrict("all")}
-        >
-          {isRo ? "Toate" : "Все точки"} ({LOCATIONS.length})
-        </button>
-
-        {districts.map((d) => (
-          <button
-            key={d.id}
-            type="button"
-            className={`rec-fchip${districtId === d.id ? " active" : ""}`}
-            onClick={() => selectDistrict(d.id)}
-          >
-            <span>{d.name}</span>
-            <small className="adm-dcnt">{d.locations.length}</small>
-          </button>
-        ))}
-
-        <button
-          type="button"
-          className="rec-fchip adm-add-dist"
-          onClick={openNewDistrict}
-        >
-          + {isRo ? "Zonă" : "Район"}
-        </button>
-
-        {activeDistrict && (
+      <div className="adm-districts-bar">
+        <div className="adm-districts">
           <button
             type="button"
-            className="rec-fchip"
-            aria-label="Edit district"
-            onClick={() => openEditDistrict(activeDistrict)}
+            className={`adm-dchip${districtId === "all" ? " active" : ""}`}
+            onClick={() => selectDistrict("all")}
           >
-            ✎
+            <span>{isRo ? "Toate" : "Все точки"}</span>
+            <span className="adm-dcnt">{LOCATIONS.length}</span>
           </button>
-        )}
+
+          {districts.map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              className={`adm-dchip${districtId === d.id ? " active" : ""}`}
+              onClick={() => selectDistrict(d.id)}
+            >
+              <span>{d.name}</span>
+              <span className="adm-dcnt">{d.locations.length}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="adm-dist-acts">
+          {activeDistrict && (
+            <button
+              type="button"
+              className="adm-icon-pill"
+              aria-label={isRo ? "Editează zona" : "Изменить район"}
+              title={isRo ? "Editează zona" : "Изменить район"}
+              onClick={() => openEditDistrict(activeDistrict)}
+            >
+              <svg viewBox="0 0 24 24">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+            </button>
+          )}
+          <button
+            type="button"
+            className="adm-icon-pill add"
+            aria-label={isRo ? "Zonă nouă" : "Новый район"}
+            title={isRo ? "Zonă nouă" : "Новый район"}
+            onClick={openNewDistrict}
+          >
+            +
+          </button>
+        </div>
       </div>
 
       {/* Date Bar (Defaults to Yesterday, NO Today button) */}
@@ -638,7 +823,7 @@ function AdminDashboardInner() {
         <div className="adm-date-bar">
           <button
             type="button"
-            className="nav"
+            className="adm-day-nav"
             aria-label="Previous day"
             onClick={() => {
               buzz();
@@ -648,11 +833,15 @@ function AdminDashboardInner() {
             ‹
           </button>
           <div className="adm-date-mid">
-            <DatePicker value={date} onChange={setDate} />
+            <DatePicker
+              value={date}
+              onChange={setDate}
+              quickDate="yesterday"
+            />
           </div>
           <button
             type="button"
-            className="nav"
+            className="adm-day-nav"
             aria-label="Next day"
             onClick={() => {
               buzz();
@@ -678,149 +867,231 @@ function AdminDashboardInner() {
 
       {/* Admin Section Tabs */}
       <nav className="tabs adm-tabs" role="tablist">
-        {(
-          [
-            { id: "cash", label: isRo ? "Case" : "Кассы" },
-            { id: "writeoffs", label: isRo ? "Casări" : "Списания" },
-            { id: "transfers", label: isRo ? "Transferuri" : "Перемещ." },
-            { id: "baristas", label: isRo ? "Barista" : "Баристы" },
-          ] as { id: AdminTab; label: string }[]
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            className={`adm-tab-btn${tab === item.id ? " active" : ""}`}
-            aria-selected={tab === item.id}
-            onClick={() => {
-              buzz();
-              setTab(item.id);
-              setSearchQ("");
-            }}
-          >
-            {item.label}
-          </button>
-        ))}
+        <span
+          className="tab-pill"
+          aria-hidden="true"
+          style={{ transform: `translateX(${activeTabIdx * 100}%)` }}
+        />
+
+        <button
+          type="button"
+          role="tab"
+          className="tab adm-tab"
+          aria-selected={tab === "cash"}
+          onClick={() => {
+            buzz();
+            setTab("cash");
+            setSearchQ("");
+          }}
+        >
+          <svg viewBox="0 0 24 24">
+            <rect x="2" y="6" width="20" height="12" rx="3" />
+            <circle cx="12" cy="12" r="2.5" />
+          </svg>
+          <span>{isRo ? "Case" : "Кассы"}</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          className="tab adm-tab"
+          aria-selected={tab === "writeoffs"}
+          onClick={() => {
+            buzz();
+            setTab("writeoffs");
+            setSearchQ("");
+          }}
+        >
+          <svg viewBox="0 0 24 24">
+            <path d="M9 3h6v4l3 11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L9 7V3Z" />
+            <path d="M8 13h8" />
+          </svg>
+          <span>{isRo ? "Casări" : "Списания"}</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          className="tab adm-tab"
+          aria-selected={tab === "transfers"}
+          onClick={() => {
+            buzz();
+            setTab("transfers");
+            setSearchQ("");
+          }}
+        >
+          <svg viewBox="0 0 24 24">
+            <path d="M4 8h15m0 0-4-4m4 4-4 4" />
+            <path d="M20 16H5m0 0 4-4m-4 4 4 4" />
+          </svg>
+          <span>{isRo ? "Transfer" : "Перемещ."}</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          className="tab adm-tab"
+          aria-selected={tab === "baristas"}
+          onClick={() => {
+            buzz();
+            setTab("baristas");
+            setSearchQ("");
+          }}
+        >
+          {pendingBaristas.length > 0 && (
+            <span className="adm-tab-badge">{pendingBaristas.length}</span>
+          )}
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="8" r="3.5" />
+            <path d="M5 19.5c1.5-3 4-4.5 7-4.5s5.5 1.5 7 4.5" />
+          </svg>
+          <span>{isRo ? "Barista" : "Баристы"}</span>
+        </button>
       </nav>
 
       {loading && !data ? (
-        <p className="empty-msg">{isRo ? "Se încarcă…" : "Загрузка…"}</p>
+        <div className="card adm-loading-card">
+          <span className="adm-spinner" aria-hidden="true" />
+          <span>{isRo ? "Se încarcă…" : "Загрузка данных…"}</span>
+        </div>
       ) : (
-        <>
+        <div className={`adm-body${loading ? " syncing" : ""}`}>
           {/* TAB 1: CASH REGISTER MORNING REPORT */}
           {tab === "cash" && (
-            <>
-              <section className="card" style={{ marginTop: 0 }}>
-                <div className="sh-hero" style={{ marginTop: 0 }}>
-                  <div className="sh-hero-main">
-                    <span className="sh-hero-lbl">
-                      {isRo ? "Total selectat" : "Итого выбрано"}
-                    </span>
-                    <b className="sh-hero-val">{fmtMoney(selectedTotal)}</b>
-                  </div>
-                  <div className="sh-hero-pills">
-                    <span className="sh-hpill">
-                      {isRo ? "Predat" : "Сдали"}: {submittedCount} /{" "}
-                      {scopedSpots.length}
-                    </span>
-                    <span className="sh-hpill">
-                      {isRo ? "Selectate" : "Выбрано"}: {checkedRows.length}
-                    </span>
-                  </div>
+            <section className="card adm-panel">
+              <div className="adm-hero">
+                <div className="adm-hero-top">
+                  <span className="adm-hero-lbl">
+                    {isRo ? "Total selectat" : "Итого выбрано"}
+                  </span>
+                  <b className="adm-hero-val">{fmtMoney(selectedTotal)}</b>
                 </div>
 
-                <div className="tr-actions" style={{ marginTop: 12 }}>
+                <div className="adm-hero-prog" aria-hidden="true">
+                  <span style={{ width: `${submittedPct}%` }} />
+                </div>
+
+                <div className="adm-hero-pills">
+                  <span className="sh-hpill">
+                    {isRo ? "Predat" : "Сдали"}: {submittedCount} /{" "}
+                    {scopedSpots.length}
+                  </span>
+                  <span className="sh-hpill">
+                    {isRo ? "Selectate" : "Выбрано"}: {checkedRows.length}
+                  </span>
+                </div>
+              </div>
+
+              <div className="adm-copy-row">
+                <button
+                  type="button"
+                  className={`adm-copy-main${
+                    copiedMode === "full" ? " saved" : ""
+                  }`}
+                  disabled={checkedRows.length === 0}
+                  onClick={() => copyReport("full")}
+                >
+                  {copiedMode === "full" ? (
+                    <>
+                      <span>✓</span>
+                      <span>{isRo ? "Copiat" : "Скопировано"}</span>
+                    </>
+                  ) : (
+                    <>
+                      <svg className="tr-ico" viewBox="0 0 24 24">
+                        <rect x="9" y="9" width="11" height="11" rx="2" />
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                      </svg>
+                      <span>
+                        {isRo ? "Copiază raport" : "Скопировать отчёт"}
+                      </span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className={`adm-copy-sec${
+                    copiedMode === "sum" ? " copied" : ""
+                  }`}
+                  disabled={checkedRows.length === 0}
+                  onClick={() => copyReport("sum")}
+                >
+                  {copiedMode === "sum"
+                    ? "✓"
+                    : isRo
+                      ? "Doar suma"
+                      : "Только сумму"}
+                </button>
+              </div>
+
+              <div className="adm-cash-tools">
+                <div className="adm-seg-filter" role="group">
+                  {(
+                    [
+                      { id: "all", label: isRo ? "Toate" : "Все" },
+                      { id: "submitted", label: isRo ? "Cu casă" : "С кассой" },
+                      { id: "missing", label: isRo ? "Lipsă" : "Не сдали" },
+                    ] as { id: CashFilter; label: string }[]
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className={`adm-fbtn${
+                        cashFilter === f.id ? " active" : ""
+                      }`}
+                      aria-pressed={cashFilter === f.id}
+                      onClick={() => {
+                        buzz();
+                        setCashFilter(f.id);
+                      }}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="adm-sel-links">
                   <button
                     type="button"
-                    className={`writeoff-btn tr-save${
-                      copiedMode === "full" ? " saved" : ""
-                    }`}
-                    disabled={checkedRows.length === 0}
-                    onClick={() => copyReport("full")}
+                    onClick={() => {
+                      buzz();
+                      const next: Record<string, boolean> = {};
+                      scopedSpots.forEach((l) => (next[l] = true));
+                      setSelectedSpots(next);
+                    }}
                   >
-                    {copiedMode === "full"
-                      ? isRo
-                        ? "✓ Copiat"
-                        : "✓ Скопировано"
-                      : isRo
-                        ? "Copiază raport"
-                        : "Скопировать отчёт"}
+                    {isRo ? "Toate" : "Все"}
                   </button>
+                  <span className="adm-dot-sep" aria-hidden="true">
+                    ·
+                  </span>
                   <button
                     type="button"
-                    className={`chip tr-copy${
-                      copiedMode === "sum" ? " copied" : ""
-                    }`}
-                    disabled={checkedRows.length === 0}
-                    onClick={() => copyReport("sum")}
+                    onClick={() => {
+                      buzz();
+                      const next: Record<string, boolean> = {};
+                      cashRows.forEach((r) => (next[r.loc] = r.total > 0));
+                      setSelectedSpots(next);
+                    }}
                   >
-                    {copiedMode === "sum"
-                      ? "✓"
-                      : isRo
-                        ? "Doar suma"
-                        : "Только сумму"}
+                    {isRo ? "Cu casă" : "С кассой"}
+                  </button>
+                  <span className="adm-dot-sep" aria-hidden="true">
+                    ·
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      buzz();
+                      setSelectedSpots({});
+                    }}
+                  >
+                    {isRo ? "Nimic" : "Снять"}
                   </button>
                 </div>
+              </div>
 
-                <div className="adm-cash-tools">
-                  <div className="adm-filter-pills">
-                    {(
-                      [
-                        { id: "all", label: isRo ? "Toate" : "Все" },
-                        { id: "submitted", label: isRo ? "Cu casă" : "С кассой" },
-                        { id: "missing", label: isRo ? "Lipsă" : "Не сдали" },
-                      ] as { id: CashFilter; label: string }[]
-                    ).map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        className={`tr-unit${cashFilter === f.id ? " active-dark" : ""}`}
-                        aria-pressed={cashFilter === f.id}
-                        onClick={() => {
-                          buzz();
-                          setCashFilter(f.id);
-                        }}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="adm-sel-links">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        buzz();
-                        const next: Record<string, boolean> = {};
-                        scopedSpots.forEach((l) => (next[l] = true));
-                        setSelectedSpots(next);
-                      }}
-                    >
-                      {isRo ? "Toate" : "Все"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        buzz();
-                        const next: Record<string, boolean> = {};
-                        cashRows.forEach((r) => (next[r.loc] = r.total > 0));
-                        setSelectedSpots(next);
-                      }}
-                    >
-                      {isRo ? "Cu casă" : "С кассой"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        buzz();
-                        setSelectedSpots({});
-                      }}
-                    >
-                      {isRo ? "Nimic" : "Снять"}
-                    </button>
-                  </div>
-                </div>
-
+              {visibleCashRows.length > 0 ? (
                 <div className="adm-cash-list">
                   {visibleCashRows.map((row) => {
                     const checked = Boolean(selectedSpots[row.loc]);
@@ -853,23 +1124,39 @@ function AdminDashboardInner() {
                     );
                   })}
                 </div>
-              </section>
-            </>
+              ) : (
+                <p className="empty-msg">
+                  {cashFilter === "missing"
+                    ? isRo
+                      ? "Toate punctele au predat casa"
+                      : "Все точки уже сдали кассу"
+                    : isRo
+                      ? "Nicio casă înregistrată"
+                      : "Пока никто не сдал кассу"}
+                </p>
+              )}
+            </section>
           )}
 
           {/* TAB 2: WRITE-OFFS */}
           {tab === "writeoffs" && (
-            <section className="card" style={{ marginTop: 0 }}>
-              <div className="calc-today-badges" style={{ marginBottom: 10 }}>
-                <b className="ct-pill halva">
-                  {t.calc.partHalva}: {fmt(totalHalva)} {t.calc.unitG}
-                </b>
-                <b className="ct-pill syrup">
-                  {t.calc.partSyrup}: {fmt(totalSyrup)} {t.calc.unitG}
-                </b>
+            <section className="card adm-panel">
+              <div className="adm-wo-summary">
+                <div className="adm-wo-tile halva">
+                  <span>{t.calc.partHalva}</span>
+                  <b>
+                    {fmt(totalHalva)} {t.calc.unitG}
+                  </b>
+                </div>
+                <div className="adm-wo-tile syrup">
+                  <span>{t.calc.partSyrup}</span>
+                  <b>
+                    {fmt(totalSyrup)} {t.calc.unitG}
+                  </b>
+                </div>
               </div>
 
-              <div className="search-box" style={{ marginTop: 0 }}>
+              <div className="search-box">
                 <input
                   type="text"
                   placeholder={
@@ -878,6 +1165,16 @@ function AdminDashboardInner() {
                   value={searchQ}
                   onChange={(e) => setSearchQ(e.target.value)}
                 />
+                {searchQ && (
+                  <button
+                    type="button"
+                    className="search-clr"
+                    aria-label="Clear"
+                    onClick={() => setSearchQ("")}
+                  >
+                    ×
+                  </button>
+                )}
               </div>
 
               {filteredWriteOffs.length > 0 ? (
@@ -896,7 +1193,8 @@ function AdminDashboardInner() {
                         </div>
                         <span className="calc-hmeta">
                           {w.baristaName} · {fmt(w.net)} {t.calc.unitG} (
-                          {fmt(w.preps)} {t.calc.prepsShort})
+                          {fmt(w.preps)} {t.calc.prepsShort}) ·{" "}
+                          {formatTime(w.createdAt)}
                         </span>
                       </div>
                     </div>
@@ -904,7 +1202,9 @@ function AdminDashboardInner() {
                 </div>
               ) : (
                 <p className="empty-msg">
-                  {isRo ? "Fără casări în această zi" : "Нет списаний за этот день"}
+                  {isRo
+                    ? "Fără casări în această zi"
+                    : "Нет списаний за этот день"}
                 </p>
               )}
             </section>
@@ -912,7 +1212,7 @@ function AdminDashboardInner() {
 
           {/* TAB 3: TRANSFERS */}
           {tab === "transfers" && (
-            <section className="card" style={{ marginTop: 0 }}>
+            <section className="card adm-panel">
               <div className="search-box" style={{ marginTop: 0 }}>
                 <input
                   type="text"
@@ -924,6 +1224,16 @@ function AdminDashboardInner() {
                   value={searchQ}
                   onChange={(e) => setSearchQ(e.target.value)}
                 />
+                {searchQ && (
+                  <button
+                    type="button"
+                    className="search-clr"
+                    aria-label="Clear"
+                    onClick={() => setSearchQ("")}
+                  >
+                    ×
+                  </button>
+                )}
               </div>
 
               {filteredTransfers.length > 0 ? (
@@ -936,6 +1246,9 @@ function AdminDashboardInner() {
                           <span className="tr-arrow">→</span>
                           <span className="tr-spot-chip to">{rec.to}</span>
                         </div>
+                        <span className="adm-tr-time">
+                          {formatTime(rec.createdAt)}
+                        </span>
                       </div>
                       <div className="tr-hist-date">{rec.baristaName}</div>
                       <div className="tr-tags">
@@ -961,106 +1274,218 @@ function AdminDashboardInner() {
 
           {/* TAB 4: BARISTAS */}
           {tab === "baristas" && (
-            <section className="card" style={{ marginTop: 0 }}>
-              <h2>{isRo ? "Adaugă barista" : "Добавить баристу"}</h2>
-              <form onSubmit={handleCreateBarista} className="adm-b-add">
-                <input
-                  type="text"
-                  placeholder={isRo ? "Nume" : "Имя"}
-                  maxLength={40}
-                  value={newBName}
-                  onChange={(e) => setNewBName(e.target.value)}
-                />
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  placeholder="PIN (4-6)"
-                  value={newBPin}
-                  onChange={(e) =>
-                    setNewBPin(e.target.value.replace(/\D/g, "").slice(0, 6))
-                  }
-                />
-                <button type="submit" className="tr-add-fab">
-                  +
-                </button>
-              </form>
-              {bMsg && <p className="note">{bMsg}</p>}
+            <div className="adm-b-stack">
+              {/* Pending Approval Requests */}
+              {pendingBaristas.length > 0 && (
+                <section className="card adm-panel adm-pending-box">
+                  <div className="adm-sec-head">
+                    <span className="adm-pdot" aria-hidden="true" />
+                    <h2>
+                      {isRo
+                        ? "Așteaptă confirmare"
+                        : "Ожидают подтверждения"}
+                    </h2>
+                    <span className="adm-sec-cnt">
+                      {pendingBaristas.length}
+                    </span>
+                  </div>
 
-              <div className="adm-b-list">
-                {(data?.baristas || []).map((b) => (
-                  <div
-                    key={b.id}
-                    className={`adm-b-row${b.is_active ? "" : " inactive"}`}
-                  >
-                    <div className="adm-b-info">
-                      <b>{b.name}</b>
-                      <small>{b.last_loc || "—"}</small>
-                    </div>
-                    <div className="adm-b-acts">
-                      {resetTargetId === b.id ? (
-                        <div className="adm-pin-reset">
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            maxLength={6}
-                            placeholder="PIN"
-                            value={resetPinVal}
-                            onChange={(e) =>
-                              setResetPinVal(
-                                e.target.value.replace(/\D/g, "").slice(0, 6)
-                              )
-                            }
-                          />
+                  <div className="adm-b-list">
+                    {pendingBaristas.map((b) => (
+                      <div key={b.id} className="adm-b-row pending">
+                        <div className="adm-b-info">
+                          <b>{b.name}</b>
+                          <small>
+                            {formatCreatedShort(
+                              b.created_at,
+                              t.shifts.monthsShort
+                            )}
+                          </small>
+                        </div>
+                        <div className="adm-b-acts">
                           <button
                             type="button"
-                            className="adm-sm-btn ok"
-                            onClick={() => handleResetPin(b.id)}
+                            className="adm-sm-btn approve"
+                            disabled={bBusyId === b.id}
+                            onClick={() => handleApproveBarista(b)}
                           >
-                            ✓
+                            ✓ {isRo ? "Confirmă" : "Принять"}
                           </button>
                           <button
                             type="button"
-                            className="adm-sm-btn"
-                            onClick={() => setResetTargetId(null)}
+                            className="adm-sm-btn danger"
+                            disabled={bBusyId === b.id}
+                            aria-label={isRo ? "Respinge" : "Отклонить"}
+                            onClick={() => handleRejectBarista(b)}
                           >
                             ×
                           </button>
                         </div>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            className="adm-sm-btn"
-                            onClick={() => {
-                              setResetTargetId(b.id);
-                              setResetPinVal("");
-                            }}
-                          >
-                            PIN
-                          </button>
-                          <button
-                            type="button"
-                            className="adm-sm-btn"
-                            onClick={() => handleToggleActive(b)}
-                          >
-                            {b.is_active
-                              ? isRo
-                                ? "Blochează"
-                                : "Выкл"
-                              : isRo
-                                ? "Activează"
-                                : "Вкл"}
-                          </button>
-                        </>
-                      )}
-                    </div>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            </section>
+                </section>
+              )}
+
+              {/* Add Barista + Active List */}
+              <section className="card adm-panel">
+                <div className="adm-sec-head">
+                  <h2>{isRo ? "Adaugă barista" : "Добавить баристу"}</h2>
+                </div>
+                <form onSubmit={handleCreateBarista} className="adm-b-add">
+                  <input
+                    type="text"
+                    className="adm-b-name"
+                    placeholder={isRo ? "Nume" : "Имя"}
+                    maxLength={40}
+                    value={newBName}
+                    onChange={(e) => setNewBName(e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    className="adm-b-pin"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="PIN (4-6)"
+                    value={newBPin}
+                    onChange={(e) =>
+                      setNewBPin(e.target.value.replace(/\D/g, "").slice(0, 6))
+                    }
+                  />
+                  <button
+                    type="submit"
+                    className="adm-add-btn"
+                    disabled={
+                      newBName.trim().length < 2 || newBPin.trim().length < 4
+                    }
+                    aria-label={isRo ? "Adaugă" : "Добавить"}
+                  >
+                    +
+                  </button>
+                </form>
+                {bMsg && (
+                  <p className={`adm-b-msg ${bMsg.kind}`}>{bMsg.text}</p>
+                )}
+
+                <div className="adm-sec-head" style={{ marginTop: 18 }}>
+                  <h2>{isRo ? "Activi" : "Активные"}</h2>
+                  <span className="adm-sec-cnt">{activeBaristas.length}</span>
+                </div>
+
+                {activeBaristas.length > 0 ? (
+                  <div className="adm-b-list">
+                    {activeBaristas.map((b) => {
+                      const isResetting = resetTargetId === b.id;
+                      return (
+                        <div key={b.id} className="adm-b-card">
+                          <div className="adm-b-row">
+                            <div className="adm-b-info">
+                              <b>{b.name}</b>
+                              <small>{b.last_loc || "—"}</small>
+                            </div>
+                            <div className="adm-b-acts">
+                              <button
+                                type="button"
+                                className={`adm-sm-btn${
+                                  isResetting ? " active" : ""
+                                }`}
+                                onClick={() => {
+                                  buzz();
+                                  setResetTargetId(isResetting ? null : b.id);
+                                  setResetPinVal("");
+                                }}
+                              >
+                                PIN
+                              </button>
+                              <button
+                                type="button"
+                                className="adm-sm-btn"
+                                disabled={bBusyId === b.id}
+                                onClick={() => handleToggleActive(b)}
+                              >
+                                {isRo ? "Blochează" : "Выкл"}
+                              </button>
+                            </div>
+                          </div>
+
+                          {isResetting && (
+                            <div className="adm-pin-drawer">
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                maxLength={6}
+                                placeholder={
+                                  isRo ? "PIN nou (4–6)" : "Новый PIN (4–6)"
+                                }
+                                value={resetPinVal}
+                                onChange={(e) =>
+                                  setResetPinVal(
+                                    e.target.value
+                                      .replace(/\D/g, "")
+                                      .slice(0, 6)
+                                  )
+                                }
+                              />
+                              <button
+                                type="button"
+                                className="adm-sm-btn ok"
+                                onClick={() => handleResetPin(b.id)}
+                              >
+                                {isRo ? "Salvează" : "Сохранить"}
+                              </button>
+                              <button
+                                type="button"
+                                className="adm-sm-btn"
+                                onClick={() => setResetTargetId(null)}
+                              >
+                                ×
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="empty-msg">
+                    {isRo ? "Niciun barista activ" : "Нет активных барист"}
+                  </p>
+                )}
+
+                {disabledBaristas.length > 0 && (
+                  <>
+                    <div className="adm-sec-head" style={{ marginTop: 18 }}>
+                      <h2>{isRo ? "Dezactivați" : "Отключённые"}</h2>
+                      <span className="adm-sec-cnt">
+                        {disabledBaristas.length}
+                      </span>
+                    </div>
+                    <div className="adm-b-list">
+                      {disabledBaristas.map((b) => (
+                        <div key={b.id} className="adm-b-row inactive">
+                          <div className="adm-b-info">
+                            <b>{b.name}</b>
+                            <small>{b.last_loc || "—"}</small>
+                          </div>
+                          <div className="adm-b-acts">
+                            <button
+                              type="button"
+                              className="adm-sm-btn approve"
+                              disabled={bBusyId === b.id}
+                              onClick={() => handleToggleActive(b)}
+                            >
+                              {isRo ? "Activează" : "Вкл"}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </section>
+            </div>
           )}
-        </>
+        </div>
       )}
 
       {districtModal}

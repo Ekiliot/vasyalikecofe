@@ -37,13 +37,44 @@ export async function POST(req: NextRequest) {
       }
       const { data, error } = await db
         .from("baristas")
-        .insert({ name, pin_hash: pinHash })
+        .insert({ name, pin_hash: pinHash, is_active: true })
         .select("id, name, is_active, last_loc, created_at")
         .single();
       if (error) {
         return NextResponse.json({ error: "create_failed" }, { status: 500 });
       }
       return NextResponse.json({ barista: data });
+    }
+
+    if (action === "approve") {
+      const id = String(body?.id || "");
+      if (!id) {
+        return NextResponse.json({ error: "missing_id" }, { status: 400 });
+      }
+      const { error } = await db
+        .from("baristas")
+        .update({ is_active: true })
+        .eq("id", id);
+      if (error) {
+        return NextResponse.json({ error: "update_failed" }, { status: 500 });
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    if (action === "reject") {
+      const id = String(body?.id || "");
+      if (!id) {
+        return NextResponse.json({ error: "missing_id" }, { status: 400 });
+      }
+      const { error } = await db
+        .from("baristas")
+        .delete()
+        .eq("id", id)
+        .eq("is_active", false);
+      if (error) {
+        return NextResponse.json({ error: "delete_failed" }, { status: 500 });
+      }
+      return NextResponse.json({ ok: true });
     }
 
     if (action === "resetPin") {

@@ -75,7 +75,32 @@ export async function GET(req: NextRequest) {
         .order("name", { ascending: true }),
     ]);
 
-    const baristas = baristasRes.data || [];
+    const rawBaristas = baristasRes.data || [];
+    const inactiveIds = rawBaristas
+      .filter((b) => !b.is_active)
+      .map((b) => b.id);
+
+    const activeHistorySet = new Set<string>();
+    if (inactiveIds.length > 0) {
+      const [shHist, woHist, trHist] = await Promise.all([
+        db.from("shifts").select("barista_id").in("barista_id", inactiveIds),
+        db.from("write_offs").select("barista_id").in("barista_id", inactiveIds),
+        db.from("transfers").select("barista_id").in("barista_id", inactiveIds),
+      ]);
+      for (const r of shHist.data || []) activeHistorySet.add(r.barista_id);
+      for (const r of woHist.data || []) activeHistorySet.add(r.barista_id);
+      for (const r of trHist.data || []) activeHistorySet.add(r.barista_id);
+    }
+
+    const baristas = rawBaristas.map((b) => ({
+      ...b,
+      status: b.is_active
+        ? ("active" as const)
+        : b.last_loc || activeHistorySet.has(b.id)
+          ? ("disabled" as const)
+          : ("pending" as const),
+    }));
+
     const baristaNameById = new Map<string, string>();
     for (const b of baristas) {
       baristaNameById.set(b.id, b.name);

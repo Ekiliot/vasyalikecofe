@@ -9,9 +9,14 @@ import { buzz, ymd } from "@/lib/utils";
 interface DatePickerProps {
   value: string; // YYYY-MM-DD
   onChange: (value: string) => void;
+  quickDate?: "today" | "yesterday";
 }
 
-export default function DatePicker({ value, onChange }: DatePickerProps) {
+export default function DatePicker({
+  value,
+  onChange,
+  quickDate = "today",
+}: DatePickerProps) {
   const { lang, t } = useI18n();
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -81,12 +86,15 @@ export default function DatePicker({ value, onChange }: DatePickerProps) {
     }));
   }, []);
 
-  const handleToday = () => {
+  const handleQuickDate = () => {
     buzz();
-    const now = new Date();
-    setSelY(now.getFullYear());
-    setSelM(now.getMonth());
-    setSelD(now.getDate());
+    const d = new Date();
+    if (quickDate === "yesterday") {
+      d.setDate(d.getDate() - 1);
+    }
+    setSelY(d.getFullYear());
+    setSelM(d.getMonth());
+    setSelD(d.getDate());
   };
 
   const handleConfirm = () => {
@@ -100,12 +108,18 @@ export default function DatePicker({ value, onChange }: DatePickerProps) {
     if (!value) return "";
     const { y, m, d } = parseValue(value);
     const todayStr = mounted ? ymd(new Date()) : "";
+    const yest = mounted ? new Date() : null;
+    if (yest) yest.setDate(yest.getDate() - 1);
+    const yestStr = yest ? ymd(yest) : "";
     const formatted = `${d} ${t.shifts.monthsGen[m]} ${y}`;
+    if (quickDate === "yesterday" && yestStr && value === yestStr) {
+      return `${lang === "ro" ? "Ieri" : "Вчера"}, ${d} ${t.shifts.monthsShort[m]}`;
+    }
     if (todayStr && value === todayStr) {
       return `${lang === "ro" ? "Azi" : "Сегодня"}, ${d} ${t.shifts.monthsShort[m]}`;
     }
     return formatted;
-  }, [value, mounted, lang, t.shifts.monthsGen, t.shifts.monthsShort]);
+  }, [value, mounted, lang, quickDate, t.shifts.monthsGen, t.shifts.monthsShort]);
 
   const modal =
     open && mounted
@@ -124,9 +138,15 @@ export default function DatePicker({ value, onChange }: DatePickerProps) {
                 <button
                   type="button"
                   className="sheet-act ghost"
-                  onClick={handleToday}
+                  onClick={handleQuickDate}
                 >
-                  {lang === "ro" ? "Azi" : "Сегодня"}
+                  {quickDate === "yesterday"
+                    ? lang === "ro"
+                      ? "Ieri"
+                      : "Вчера"
+                    : lang === "ro"
+                      ? "Azi"
+                      : "Сегодня"}
                 </button>
                 <strong>{lang === "ro" ? "Data" : "Дата"}</strong>
                 <button
