@@ -313,11 +313,11 @@ export default function ShiftsTab() {
   const tipsVisible = showTipsInput || dayTips > 0;
 
   return (
-    <>
-      <section className="card sh-top-card" style={{ marginTop: 0 }}>
+    <div className="sh-root">
+      <section className="card sh-top-card sh-hero-card">
         <div className="mhead">
           <button
-            className="nav"
+            className="nav sh-nav-orb"
             type="button"
             aria-label={t.shifts.prevMonth}
             onClick={prevMonth}
@@ -331,7 +331,7 @@ export default function ShiftsTab() {
             {t.shifts.months[curMonth]} {curYear}
           </strong>
           <button
-            className="nav"
+            className="nav sh-nav-orb"
             type="button"
             aria-label={t.shifts.nextMonth}
             onClick={nextMonth}
@@ -340,51 +340,51 @@ export default function ShiftsTab() {
           </button>
         </div>
 
-        <div className="ios-wallet-hero">
-          <div className="ios-wallet-top">
-            <span className="ios-wallet-lbl">
-              {tax || advanceVal > 0
-                ? t.shifts.netIncome
-                : t.shifts.monthIncome}
-            </span>
-            <b className="ios-wallet-val">{fmtMoney(finalTotal)}</b>
-          </div>
+        <div className="sh-income-hero">
+          <span className="sh-income-lbl">
+            {tax || advanceVal > 0
+              ? t.shifts.netIncome
+              : t.shifts.monthIncome}
+          </span>
+          <b key={finalTotal} className="sh-income-val">
+            {fmtMoney(finalTotal)}
+          </b>
 
-          <div className="ios-wallet-pills">
-            <span className="ios-wpill">
+          <div className="sh-hero-pills">
+            <span className="sh-hpill">
               {t.shifts.pluralShifts(cnt)}
               {sen ? ` ${t.shifts.seniorShort(sen)}` : ""}
             </span>
-            <span className="ios-wpill">
+            <span className="sh-hpill">
               {t.shifts.cashShort} {fmtMoney(tk)}
             </span>
             {tTips > 0 && (
-              <span className="ios-wpill accent">
+              <span className="sh-hpill accent">
                 {t.shifts.tipsRow} {fmtMoney(tTips)}
               </span>
             )}
           </div>
         </div>
 
-        <button
-          type="button"
-          className={`sh-drawer-btn${detailsOpen ? " open" : ""}`}
-          aria-expanded={detailsOpen}
-          onClick={() => {
-            buzz();
-            setDetailsOpen((v) => !v);
-          }}
-        >
-          <span>{t.shifts.detailsTitle}</span>
-          <span className="sh-drawer-right">
+        <div className="sh-details-bar">
+          <button
+            type="button"
+            className={`sh-details-pill${detailsOpen ? " open" : ""}`}
+            aria-expanded={detailsOpen}
+            onClick={() => {
+              buzz();
+              setDetailsOpen((v) => !v);
+            }}
+          >
+            <span>{t.shifts.detailsTitle}</span>
             {(tax > 0 || advanceVal > 0) && (
               <span className="sh-deduct-dot" aria-hidden="true" />
             )}
             <span className="sh-chev" aria-hidden="true">
               ›
             </span>
-          </span>
-        </button>
+          </button>
+        </div>
 
         <Collapse open={detailsOpen}>
           <div className="sh-drawer">
@@ -770,11 +770,12 @@ export default function ShiftsTab() {
                   className="sh-pay-seg-ctrl"
                 />
 
-                <div className="sh-cash-row">
+                <div className="wo-input-bar sh-cash-pill-bar">
                   <input
                     type="text"
                     inputMode="numeric"
                     maxLength={5}
+                    className="wo-name-field sh-cash-inp"
                     placeholder={
                       payMethod === "card"
                         ? isRo
@@ -798,18 +799,10 @@ export default function ShiftsTab() {
                       }
                     }}
                   />
-                  <button
-                    className="chip plus"
-                    type="button"
-                    aria-label={t.shifts.addCashAria}
-                    onClick={handleAddKassa}
-                  >
-                    +
-                  </button>
                   {!tipsVisible && (
                     <button
                       type="button"
-                      className="sh-tips-trigger"
+                      className="sh-tips-pill"
                       onClick={() => {
                         buzz();
                         setShowTipsInput(true);
@@ -818,6 +811,15 @@ export default function ShiftsTab() {
                       {t.shifts.addTipsBtn}
                     </button>
                   )}
+                  <button
+                    className="wo-plus-orb"
+                    type="button"
+                    disabled={!kassaInput.trim()}
+                    aria-label={t.shifts.addCashAria}
+                    onClick={handleAddKassa}
+                  >
+                    +
+                  </button>
                 </div>
 
                 {selectedDay.k.length > 0 && (
@@ -911,10 +913,12 @@ export default function ShiftsTab() {
               </div>
 
               <Collapse open={selectedDay.w}>
-                <div className="sh-day-tot">
+                <div className="sh-day-tot sh-day-tot-v2">
                   <div className="sh-day-tot-top">
                     <span>{t.shifts.forShift}</span>
-                    <b>{fmtMoney(dayRate + dayShare)}</b>
+                    <b key={dayRate + dayShare} className="sh-day-val-pop">
+                      {fmtMoney(dayRate + dayShare)}
+                    </b>
                   </div>
                   <p className="sh-day-tot-sub">
                     {t.shifts.shiftMeta(
@@ -931,6 +935,6 @@ export default function ShiftsTab() {
           )}
         </section>
       )}
-    </>
+    </div>
   );
 }

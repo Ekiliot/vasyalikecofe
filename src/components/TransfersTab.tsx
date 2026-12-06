@@ -123,6 +123,8 @@ export default function TransfersTab() {
   const [unit, setUnit] = useState<UnitKey>("pcs");
   const [itemName, setItemName] = useState("");
   const [itemQty, setItemQty] = useState("1");
+  const [editingIdx, setEditingIdx] = useState<number | null>(null);
+  const [draftPackMl, setDraftPackMl] = useState<number | undefined>(undefined);
   const [items, setItems] = useState<DraftTransferItem[]>([]);
   const [history, setHistory] = useState<TransferRecord[]>([]);
   const [histOpen, setHistOpen] = useState(false);
@@ -135,6 +137,7 @@ export default function TransfersTab() {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const swapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const todayStr = ymd(new Date());
@@ -265,28 +268,34 @@ export default function TransfersTab() {
       qty: serializeItemQty(it),
     }));
 
-  const handleQuickAdd = (tag: QuickTag) => {
+  const handleQuickPick = (tag: QuickTag) => {
     buzz();
     const label = isRo ? tag.ro : tag.ru;
-    setItems((prev) => {
-      const idx = prev.findIndex((it) => it.name === label && !it.rawQty);
-      if (idx >= 0) {
-        return prev.map((it, i) =>
-          i === idx
-            ? { ...it, qtyNum: Math.round((it.qtyNum + 1) * 10) / 10 }
-            : it
-        );
-      }
-      return [
-        ...prev,
-        {
-          name: label,
-          qtyNum: 1,
-          unit: tag.defaultUnit,
-          packMl: tag.packMl,
-        },
-      ];
-    });
+
+    // Second tap on the same preset already in the input bar adds it immediately
+    if (editingIdx === null && itemName.trim() === label) {
+      handleAddCustom();
+      return;
+    }
+
+    setEditingIdx(null);
+    setItemName(label);
+    setItemQty("1");
+    setUnit(tag.defaultUnit);
+    setDraftPackMl(tag.packMl);
+    inputRef.current?.focus();
+  };
+
+  const handleEditDraftItem = (idx: number) => {
+    const target = items[idx];
+    if (!target) return;
+    buzz();
+    setEditingIdx(idx);
+    setItemName(target.name);
+    setItemQty(String(target.qtyNum));
+    setUnit(target.unit);
+    setDraftPackMl(target.packMl);
+    inputRef.current?.focus();
   };
 
   const handleAddCustom = () => {
@@ -300,33 +309,46 @@ export default function TransfersTab() {
         q.ru.toLowerCase() === name.toLowerCase() ||
         q.ro.toLowerCase() === name.toLowerCase()
     );
+    const packMl = draftPackMl ?? matchedTag?.packMl;
 
-    setItems((prev) => {
-      const idx = prev.findIndex(
-        (it) =>
-          it.name.toLowerCase() === name.toLowerCase() &&
-          it.unit === unit &&
-          !it.rawQty
-      );
-      if (idx >= 0) {
-        return prev.map((it, i) =>
-          i === idx
-            ? { ...it, qtyNum: Math.round((it.qtyNum + qtyNum) * 10) / 10 }
+    if (editingIdx !== null && items[editingIdx]) {
+      setItems((prev) =>
+        prev.map((it, i) =>
+          i === editingIdx
+            ? { name, qtyNum, unit, packMl, rawQty: undefined }
             : it
+        )
+      );
+      setEditingIdx(null);
+    } else {
+      setItems((prev) => {
+        const idx = prev.findIndex(
+          (it) =>
+            it.name.toLowerCase() === name.toLowerCase() &&
+            it.unit === unit &&
+            !it.rawQty
         );
-      }
-      return [
-        ...prev,
-        {
-          name,
-          qtyNum,
-          unit,
-          packMl: matchedTag?.packMl,
-        },
-      ];
-    });
+        if (idx >= 0) {
+          return prev.map((it, i) =>
+            i === idx
+              ? { ...it, qtyNum: Math.round((it.qtyNum + qtyNum) * 10) / 10 }
+              : it
+          );
+        }
+        return [
+          ...prev,
+          {
+            name,
+            qtyNum,
+            unit,
+            packMl,
+          },
+        ];
+      });
+    }
     setItemName("");
     setItemQty("1");
+    setDraftPackMl(undefined);
   };
 
   const bumpDraftItem = (idx: number, delta: number) => {
@@ -342,6 +364,7 @@ export default function TransfersTab() {
         i === idx ? { ...it, qtyNum: next, rawQty: undefined } : it
       );
     });
+    if (editingIdx === idx) setEditingIdx(null);
   };
 
   const handleSwap = () => {
@@ -510,18 +533,30 @@ export default function TransfersTab() {
         </div>
 
         {/* Clean 1-Row Pill Input Bar */}
-        <div className="wo-input-bar tr-input-bar">
+        <div
+          className={`wo-input-bar tr-input-bar${
+            editingIdx !== null ? " editing" : ""
+          }`}
+        >
           <input
+            ref={inputRef}
             type="text"
             className="wo-name-field"
             placeholder={t.transfers.itemPlaceholder}
             aria-label={t.transfers.itemPlaceholder}
             value={itemName}
-            onChange={(e) => setItemName(e.target.value)}
+            onChange={(e) => {
+              setItemName(e.target.value);
+              setDraftPackMl(undefined);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
                 handleAddCustom();
+              } else if (e.key === "Escape" && editingIdx !== null) {
+                setEditingIdx(null);
+                setItemName("");
+                setDraftPackMl(undefined);
               }
             }}
           />
@@ -562,16 +597,22 @@ export default function TransfersTab() {
           </button>
           <button
             type="button"
-            className="wo-plus-orb"
+            className={`wo-plus-orb${editingIdx !== null ? " is-save" : ""}`}
             disabled={!itemName.trim()}
-            aria-label={t.transfers.addAria}
+            aria-label={
+              editingIdx !== null
+                ? isRo
+                  ? "Salvează"
+                  : "Сохранить"
+                : t.transfers.addAria
+            }
             onClick={handleAddCustom}
           >
-            +
+            {editingIdx !== null ? "✓" : "+"}
           </button>
         </div>
 
-        {/* Category Switcher + Staggered Quick-Add Pills */}
+        {/* Category Switcher + Staggered Quick-Pick Pills */}
         <div className="tr-quick-wrap">
           <SegmentedControl
             size="sm"
@@ -584,13 +625,14 @@ export default function TransfersTab() {
             {visibleTags.map((tag, idx) => {
               const label = isRo ? tag.ro : tag.ru;
               const existing = items.find((it) => it.name === label);
+              const isSelected = editingIdx === null && itemName.trim() === label;
               return (
                 <button
                   key={tag.id}
                   type="button"
-                  className={`tr-qpill${existing ? " active" : ""}`}
+                  className={`tr-qpill${isSelected || existing ? " active" : ""}`}
                   style={{ "--i": idx } as React.CSSProperties}
-                  onClick={() => handleQuickAdd(tag)}
+                  onClick={() => handleQuickPick(tag)}
                 >
                   <span>{label}</span>
                   {tag.packMl && !existing && <small>950</small>}
@@ -616,6 +658,7 @@ export default function TransfersTab() {
                 onClick={() => {
                   buzz();
                   setItems([]);
+                  setEditingIdx(null);
                 }}
               >
                 {t.transfers.clearBasket}
@@ -626,16 +669,28 @@ export default function TransfersTab() {
               {items.map((it, idx) => (
                 <div
                   key={`${it.name}-${it.unit}-${idx}`}
-                  className="wo-basket-row tr-brow"
+                  className={`wo-basket-row tr-brow${
+                    editingIdx === idx ? " editing" : ""
+                  }`}
                 >
-                  <div className="tr-binfo">
-                    <span className="wo-bname">{it.name}</span>
-                    {it.packMl && it.unit === "pcs" && !it.rawQty && (
-                      <small className="tr-bpack">
-                        {formatPackVol(it.qtyNum, it.packMl)}
-                      </small>
-                    )}
-                  </div>
+                  <button
+                    type="button"
+                    className="wo-bname-btn tr-binfo-btn"
+                    title={isRo ? "Editează" : "Изменить"}
+                    onClick={() => handleEditDraftItem(idx)}
+                  >
+                    <div className="tr-binfo">
+                      <span className="wo-bname">{it.name}</span>
+                      {it.packMl && it.unit === "pcs" && !it.rawQty && (
+                        <small className="tr-bpack">
+                          {formatPackVol(it.qtyNum, it.packMl)}
+                        </small>
+                      )}
+                    </div>
+                    <span className="wo-bedit-hint" aria-hidden="true">
+                      ✎
+                    </span>
+                  </button>
                   <div className="wo-bstepper">
                     <button
                       type="button"
