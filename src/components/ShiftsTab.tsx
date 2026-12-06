@@ -11,6 +11,7 @@ import {
 } from "@/lib/cashEntries";
 import { useCloud } from "@/lib/cloud";
 import { useI18n } from "@/lib/i18n";
+import { localizeName } from "@/lib/nameI18n";
 import { buzz, fmt, money, ymd } from "@/lib/utils";
 
 interface DayData {
@@ -22,6 +23,8 @@ interface DayData {
   autoRole?: boolean;
   tips?: number;
   k: number[];
+  cashLocked?: boolean;
+  cashBy?: string;
 }
 
 interface ShiftsState {
@@ -173,13 +176,18 @@ export default function ShiftsTab() {
       const pulled = (res.sharedCash as unknown[]).filter(
         (x): x is number => typeof x === "number" && Number.isFinite(x)
       );
-      if (pulled.length === 0) return;
+      const locked = Boolean(res.cashLocked);
+      const byName = typeof res.cashBy === "string" ? res.cashBy : undefined;
       setState((cur) => {
         const curDay = cur.days[sel];
         if (!curDay || curDay.loc !== selectedDayLoc) return cur;
-        if (
+        const sameK =
           curDay.k.length === pulled.length &&
-          curDay.k.every((v, idx) => v === pulled[idx])
+          curDay.k.every((v, idx) => v === pulled[idx]);
+        if (
+          sameK &&
+          Boolean(curDay.cashLocked) === locked &&
+          curDay.cashBy === byName
         ) {
           return cur;
         }
@@ -187,7 +195,12 @@ export default function ShiftsTab() {
           ...cur,
           days: {
             ...cur.days,
-            [sel]: { ...curDay, k: pulled },
+            [sel]: {
+              ...curDay,
+              k: pulled.length > 0 ? pulled : locked ? [] : curDay.k,
+              cashLocked: locked || undefined,
+              cashBy: locked ? byName : undefined,
+            },
           },
         };
       });
@@ -242,16 +255,14 @@ export default function ShiftsTab() {
           day: next,
           cashEdited: Boolean(opts?.cashEdited),
         }).then((res) => {
-          if (
-            res &&
-            res.pulledFromSpot &&
-            Array.isArray(res.sharedCash) &&
-            res.sharedCash.length > 0
-          ) {
+          if (res && Array.isArray(res.sharedCash)) {
             const pulled = (res.sharedCash as unknown[]).filter(
               (x): x is number => typeof x === "number" && Number.isFinite(x)
             );
-            if (pulled.length > 0) {
+            const locked = Boolean(res.cashLocked);
+            const byName =
+              typeof res.cashBy === "string" ? res.cashBy : undefined;
+            if (res.pulledFromSpot || locked) {
               setState((cur) => {
                 const curDay = cur.days[key];
                 if (!curDay || curDay.loc !== next.loc) return cur;
@@ -259,7 +270,12 @@ export default function ShiftsTab() {
                   ...cur,
                   days: {
                     ...cur.days,
-                    [key]: { ...curDay, k: pulled },
+                    [key]: {
+                      ...curDay,
+                      k: pulled,
+                      cashLocked: locked || undefined,
+                      cashBy: locked ? byName : undefined,
+                    },
                   },
                 };
               });
@@ -300,6 +316,7 @@ export default function ShiftsTab() {
   };
 
   const handleAddKassa = () => {
+    if (selectedDay.cashLocked) return;
     buzz();
     const v = parseFloat(kassaInput.replace(",", "."));
     if (!(v > 0) || !sel) return;
@@ -814,86 +831,117 @@ export default function ShiftsTab() {
               </Collapse>
 
               <div className="sh-cash-box">
-                <SegmentedControl
-                  size="sm"
-                  items={[
-                    {
-                      id: "cash",
-                      label: isRo ? "Numerar" : "Наличные",
-                      icon: (
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                          <rect x="2" y="6" width="20" height="12" rx="2.5" />
-                          <circle cx="12" cy="12" r="2.5" />
-                        </svg>
-                      ),
-                    },
-                    {
-                      id: "card",
-                      label: isRo ? "Card" : "Карта",
-                      icon: (
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                          <rect x="2" y="5" width="20" height="14" rx="2.5" />
-                          <line x1="2" y1="10" x2="22" y2="10" />
-                        </svg>
-                      ),
-                    },
-                  ]}
-                  value={payMethod}
-                  onChange={setPayMethod}
-                  className="sh-pay-seg-ctrl"
-                />
+                {selectedDay.cashLocked ? (
+                  <div className="sh-cash-locked-bar">
+                    <span className="sh-cash-locked-pill">
+                      <span aria-hidden="true">🔒</span>
+                      <span>
+                        {selectedDay.cashBy
+                          ? isRo
+                            ? `Casa introdusă de ${localizeName(selectedDay.cashBy, lang)}`
+                            : `Кассу внёс(ла) ${localizeName(selectedDay.cashBy, lang)}`
+                          : isRo
+                            ? "Casa punctului (sincronizată)"
+                            : "Касса точки (заполнена напарником)"}
+                      </span>
+                    </span>
+                    {!tipsVisible && (
+                      <button
+                        type="button"
+                        className="sh-tips-pill"
+                        onClick={() => {
+                          buzz();
+                          setShowTipsInput(true);
+                        }}
+                      >
+                        {t.shifts.addTipsBtn}
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <SegmentedControl
+                      size="sm"
+                      items={[
+                        {
+                          id: "cash",
+                          label: isRo ? "Numerar" : "Наличные",
+                          icon: (
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <rect x="2" y="6" width="20" height="12" rx="2.5" />
+                              <circle cx="12" cy="12" r="2.5" />
+                            </svg>
+                          ),
+                        },
+                        {
+                          id: "card",
+                          label: isRo ? "Card" : "Карта",
+                          icon: (
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <rect x="2" y="5" width="20" height="14" rx="2.5" />
+                              <line x1="2" y1="10" x2="22" y2="10" />
+                            </svg>
+                          ),
+                        },
+                      ]}
+                      value={payMethod}
+                      onChange={setPayMethod}
+                      className="sh-pay-seg-ctrl"
+                    />
 
-                <div className="wo-input-bar sh-cash-pill-bar">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={5}
-                    className="wo-name-field sh-cash-inp"
-                    placeholder={
-                      payMethod === "card"
-                        ? isRo
-                          ? "Sumă card"
-                          : "Сумма по карте"
-                        : isRo
-                          ? "Sumă numerar"
-                          : "Сумма наличными"
-                    }
-                    aria-label={t.shifts.cashPlaceholder}
-                    value={kassaInput}
-                    onChange={(e) =>
-                      setKassaInput(
-                        e.target.value.replace(/\D/g, "").slice(0, 5)
-                      )
-                    }
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        handleAddKassa();
-                      }
-                    }}
-                  />
-                  {!tipsVisible && (
-                    <button
-                      type="button"
-                      className="sh-tips-pill"
-                      onClick={() => {
-                        buzz();
-                        setShowTipsInput(true);
-                      }}
-                    >
-                      {t.shifts.addTipsBtn}
-                    </button>
-                  )}
-                  <button
-                    className="wo-plus-orb"
-                    type="button"
-                    disabled={!kassaInput.trim()}
-                    aria-label={t.shifts.addCashAria}
-                    onClick={handleAddKassa}
-                  >
-                    +
-                  </button>
-                </div>
+                    <div className="wo-input-bar sh-cash-pill-bar">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={5}
+                        className="wo-name-field sh-cash-inp"
+                        placeholder={
+                          payMethod === "card"
+                            ? isRo
+                              ? "Sumă card"
+                              : "Сумма по карте"
+                            : isRo
+                              ? "Sumă numerar"
+                              : "Сумма наличными"
+                        }
+                        aria-label={t.shifts.cashPlaceholder}
+                        value={kassaInput}
+                        onChange={(e) =>
+                          setKassaInput(
+                            e.target.value.replace(/\D/g, "").slice(0, 5)
+                          )
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleAddKassa();
+                          }
+                        }}
+                      />
+                      {!tipsVisible && (
+                        <button
+                          type="button"
+                          className="sh-tips-pill"
+                          onClick={() => {
+                            buzz();
+                            setShowTipsInput(true);
+                          }}
+                        >
+                          {t.shifts.addTipsBtn}
+                        </button>
+                      )}
+                      <button
+                        className="wo-plus-orb"
+                        type="button"
+                        disabled={!kassaInput.trim()}
+                        aria-label={t.shifts.addCashAria}
+                        onClick={handleAddKassa}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </>
+                )}
 
                 {selectedDay.k.length > 0 && (
                   <>
@@ -905,7 +953,7 @@ export default function ShiftsTab() {
                             key={i}
                             className={`sh-kchip ${
                               method === "card" ? "is-card" : "is-cash"
-                            }`}
+                            }${selectedDay.cashLocked ? " locked" : ""}`}
                           >
                             <em className="sh-ktag">
                               {method === "card"
@@ -917,31 +965,35 @@ export default function ShiftsTab() {
                                   : "Нал"}
                             </em>
                             {fmtMoney(amount)}
-                            <button
-                              type="button"
-                              aria-label={t.shifts.deleteAria}
-                              onClick={() => {
-                                buzz();
-                                updateDay(
-                                  sel,
-                                  (d) => {
-                                    const nextK = [...d.k];
-                                    nextK.splice(i, 1);
-                                    return { ...d, k: nextK };
-                                  },
-                                  undefined,
-                                  { cashEdited: true }
-                                );
-                              }}
-                            >
-                              ×
-                            </button>
+                            {!selectedDay.cashLocked && (
+                              <button
+                                type="button"
+                                aria-label={t.shifts.deleteAria}
+                                onClick={() => {
+                                  buzz();
+                                  updateDay(
+                                    sel,
+                                    (d) => {
+                                      const nextK = [...d.k];
+                                      nextK.splice(i, 1);
+                                      return { ...d, k: nextK };
+                                    },
+                                    undefined,
+                                    { cashEdited: true }
+                                  );
+                                }}
+                              >
+                                ×
+                              </button>
+                            )}
                           </span>
                         );
                       })}
                     </div>
 
-                    {(dayCashSplit.card > 0 || selectedDay.k.length > 1) && (
+                    {(dayCashSplit.card > 0 ||
+                      selectedDay.k.length > 1 ||
+                      selectedDay.cashLocked) && (
                       <div className="sh-kbreakdown">
                         <span>
                           {isRo ? "Numerar" : "Нал"}:{" "}

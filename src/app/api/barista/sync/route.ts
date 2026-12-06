@@ -60,17 +60,40 @@ export async function POST(req: NextRequest) {
         const date = String(body.date || "");
         const loc = typeof body.location === "string" ? body.location.trim() : "";
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !loc) {
-          return NextResponse.json({ ok: true, sharedCash: [] });
+          return NextResponse.json({
+            ok: true,
+            sharedCash: [],
+            cashLocked: false,
+          });
         }
         const { data: existingCash } = await db
           .from("daily_cash")
-          .select("entries")
+          .select("entries, updated_by")
           .eq("location", loc)
           .eq("shift_date", date)
           .maybeSingle();
 
         const sharedCash = sanitizeCashEntries(existingCash?.entries);
-        return NextResponse.json({ ok: true, sharedCash });
+        const cashLocked = Boolean(
+          sharedCash.length > 0 &&
+            existingCash?.updated_by &&
+            existingCash.updated_by !== baristaId
+        );
+        let cashBy: string | undefined;
+        if (cashLocked && existingCash?.updated_by) {
+          const { data: owner } = await db
+            .from("baristas")
+            .select("name")
+            .eq("id", existingCash.updated_by)
+            .maybeSingle();
+          if (owner?.name) cashBy = owner.name;
+        }
+        return NextResponse.json({
+          ok: true,
+          sharedCash,
+          cashLocked,
+          cashBy,
+        });
       }
 
       case "upsertShift": {
@@ -94,36 +117,56 @@ export async function POST(req: NextRequest) {
         }
 
         let pulledFromSpot = false;
+        let cashLocked = false;
+        let cashBy: string | undefined;
 
-        // Sync shared daily_cash by (location, shift_date) to avoid double-counting or wiping colleague's cash
+        // Sync shared daily_cash by (location, shift_date):
+        // One barista enters the register; colleagues on the same spot/date inherit it read-only.
         if (loc) {
           const { data: existingCash } = await db
             .from("daily_cash")
-            .select("entries")
+            .select("entries, updated_by")
             .eq("location", loc)
             .eq("shift_date", date)
             .maybeSingle();
 
           const existingEntries = sanitizeCashEntries(existingCash?.entries);
+          const lockedByOther = Boolean(
+            existingEntries.length > 0 &&
+              existingCash?.updated_by &&
+              existingCash.updated_by !== baristaId
+          );
 
-          if (!cashEdited && existingEntries.length > 0) {
-            // Colleague already entered cash for this spot on this date — inherit it!
+          if (lockedByOther) {
+            // Colleague already entered cash for this spot/date -> enforce read-only & auto-fill
+            cashEntries = existingEntries;
+            pulledFromSpot = true;
+            cashLocked = true;
+            if (existingCash?.updated_by) {
+              const { data: owner } = await db
+                .from("baristas")
+                .select("name")
+                .eq("id", existingCash.updated_by)
+                .maybeSingle();
+              if (owner?.name) cashBy = owner.name;
+            }
+          } else if (!cashEdited && existingEntries.length > 0) {
+            // Same barista already saved cash earlier on this spot/date -> inherit without wiping
             cashEntries = existingEntries;
             pulledFromSpot = true;
           } else if (cashEdited || cashEntries.length > 0) {
-            // Explicit cash edit or first cash entry for this spot/date -> update shared daily_cash
+            // Owner is entering or editing cash -> update daily_cash and sync colleagues on same spot/date
             await db.from("daily_cash").upsert(
               {
                 shift_date: date,
                 location: loc,
                 entries: cashEntries,
-                updated_by: baristaId,
+                updated_by: cashEntries.length > 0 ? baristaId : null,
                 updated_at: new Date().toISOString(),
               },
               { onConflict: "location,shift_date" }
             );
 
-            // Also keep other baristas who worked on this spot/date in sync
             await db
               .from("shifts")
               .update({
@@ -154,6 +197,8 @@ export async function POST(req: NextRequest) {
           ok: true,
           sharedCash: cashEntries,
           pulledFromSpot,
+          cashLocked,
+          cashBy,
         });
       }
 

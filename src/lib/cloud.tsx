@@ -36,6 +36,8 @@ export interface CloudShiftsState {
       autoRole?: boolean;
       tips?: number;
       k: number[];
+      cashLocked?: boolean;
+      cashBy?: string;
     }
   >;
 }

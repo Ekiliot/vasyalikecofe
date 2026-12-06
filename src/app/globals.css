@@ -6471,6 +6471,30 @@ main.lang-swap .foot {
   animation: shChipPop 0.26s var(--spring-pop) both;
 }
 
+.sh-kchip.locked {
+  padding-right: 11px;
+}
+
+.sh-cash-locked-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sh-cash-locked-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--muted);
+  font: 600 12px/1.2 var(--body);
+}
+
 .sh-day-tot-v2 {
   border-radius: 18px;
   padding: 12px 14px;

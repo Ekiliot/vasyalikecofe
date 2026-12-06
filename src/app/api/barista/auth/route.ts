@@ -79,16 +79,37 @@ async function loadBaristaBundle(baristaId: string) {
     .filter((s) => s.location)
     .map((s) => s.shift_date);
 
-  const cashMap = new Map<string, number[]>();
+  const cashMap = new Map<
+    string,
+    { entries: number[]; updatedBy: string | null }
+  >();
+  const updaterIds = new Set<string>();
   if (locDates.length > 0) {
     const { data: cashRows } = await db
       .from("daily_cash")
-      .select("shift_date, location, entries")
+      .select("shift_date, location, entries, updated_by")
       .in("shift_date", Array.from(new Set(locDates)));
 
     for (const row of cashRows || []) {
       const nums = sanitizeCashEntries(row.entries);
-      cashMap.set(`${row.location}::${row.shift_date}`, nums);
+      cashMap.set(`${row.location}::${row.shift_date}`, {
+        entries: nums,
+        updatedBy: row.updated_by || null,
+      });
+      if (row.updated_by && row.updated_by !== baristaId) {
+        updaterIds.add(row.updated_by);
+      }
+    }
+  }
+
+  const updaterNameMap = new Map<string, string>();
+  if (updaterIds.size > 0) {
+    const { data: updaterRows } = await db
+      .from("baristas")
+      .select("id, name")
+      .in("id", Array.from(updaterIds));
+    for (const u of updaterRows || []) {
+      updaterNameMap.set(u.id, u.name);
     }
   }
 
@@ -101,21 +122,33 @@ async function loadBaristaBundle(baristaId: string) {
       loc?: string;
       tips?: number;
       k: number[];
+      cashLocked?: boolean;
+      cashBy?: string;
     }
   > = {};
 
   for (const s of shifts) {
-    const sharedCash = s.location
+    const shared = s.location
       ? cashMap.get(`${s.location}::${s.shift_date}`)
       : undefined;
+    const sharedCash = shared?.entries;
     const ownCash = sanitizeCashEntries(s.cash_entries);
+    const hasShared = Boolean(sharedCash && sharedCash.length > 0);
+    const isLocked = Boolean(
+      hasShared && shared?.updatedBy && shared.updatedBy !== baristaId
+    );
     days[s.shift_date] = {
       w: true,
       p: Number(s.people_count) || 2,
       t: s.role_type === "s" ? "s" : "n",
       loc: s.location || undefined,
       tips: Number(s.tips) > 0 ? Number(s.tips) : undefined,
-      k: sharedCash && sharedCash.length > 0 ? sharedCash : ownCash,
+      k: hasShared ? sharedCash! : ownCash,
+      cashLocked: isLocked || undefined,
+      cashBy:
+        isLocked && shared?.updatedBy
+          ? updaterNameMap.get(shared.updatedBy)
+          : undefined,
     };
   }
 
