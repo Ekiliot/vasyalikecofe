@@ -153,11 +153,11 @@ function sameShiftDay(
   const cTips = Math.max(0, Number(cloudDay.tips) || 0);
   const lCash = (Array.isArray(localDay.k) ? localDay.k : [])
     .map(Number)
-    .filter((n) => Number.isFinite(n) && n > 0)
+    .filter((n) => Number.isFinite(n) && n !== 0)
     .join(",");
   const cCash = (Array.isArray(cloudDay.k) ? cloudDay.k : [])
     .map(Number)
-    .filter((n) => Number.isFinite(n) && n > 0)
+    .filter((n) => Number.isFinite(n) && n !== 0)
     .join(",");
 
   return (

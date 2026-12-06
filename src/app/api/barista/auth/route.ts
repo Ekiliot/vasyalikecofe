@@ -11,6 +11,7 @@ import {
   validatePinFormat,
 } from "@/lib/baristaSession";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase/admin";
+import { sanitizeCashEntries } from "@/lib/cashEntries";
 import {
   computePrimarySpot,
   decodeWriteOffReason,
@@ -78,9 +79,7 @@ async function loadBaristaBundle(baristaId: string) {
       .in("shift_date", Array.from(new Set(locDates)));
 
     for (const row of cashRows || []) {
-      const nums = Array.isArray(row.entries)
-        ? row.entries.map(Number).filter((n) => Number.isFinite(n))
-        : [];
+      const nums = sanitizeCashEntries(row.entries);
       cashMap.set(`${row.location}::${row.shift_date}`, nums);
     }
   }
@@ -101,9 +100,7 @@ async function loadBaristaBundle(baristaId: string) {
     const sharedCash = s.location
       ? cashMap.get(`${s.location}::${s.shift_date}`)
       : undefined;
-    const ownCash = Array.isArray(s.cash_entries)
-      ? s.cash_entries.map(Number).filter((n) => Number.isFinite(n))
-      : [];
+    const ownCash = sanitizeCashEntries(s.cash_entries);
     days[s.shift_date] = {
       w: true,
       p: Number(s.people_count) || 2,

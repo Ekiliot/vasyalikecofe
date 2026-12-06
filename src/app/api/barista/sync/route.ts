@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionBaristaId } from "@/lib/baristaSession";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase/admin";
+import { sanitizeCashEntries } from "@/lib/cashEntries";
 import {
   computePrimarySpot,
   encodeWriteOffTarget,
@@ -62,9 +63,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: "invalid_payload" }, { status: 400 });
         }
 
-        const cashEntries = Array.isArray(day.k)
-          ? day.k.map(Number).filter((n: number) => Number.isFinite(n) && n > 0)
-          : [];
+        const cashEntries = sanitizeCashEntries(day.k);
         const loc = typeof day.loc === "string" && day.loc ? day.loc : null;
 
         if (!day.w && cashEntries.length === 0 && !(Number(day.tips) > 0)) {
@@ -376,9 +375,7 @@ export async function POST(req: NextRequest) {
               >
             )) {
               if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !d?.w) continue;
-              const entries = Array.isArray(d.k)
-                ? d.k.map(Number).filter((n) => Number.isFinite(n) && n > 0)
-                : [];
+              const entries = sanitizeCashEntries(d.k);
               shiftRows.push({
                 barista_id: baristaId,
                 shift_date: date,

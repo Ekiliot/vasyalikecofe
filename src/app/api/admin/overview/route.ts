@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminUser } from "@/lib/supabase/server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase/admin";
+import { sanitizeCashEntries, summarizeCashEntries } from "@/lib/cashEntries";
 import {
   computePrimarySpot,
   decodeWriteOffReason,
@@ -136,16 +137,22 @@ export async function GET(req: NextRequest) {
     // Build per-location cash map (using daily_cash first, falling back to shifts if needed, never double-counting)
     const cashByLocation: Record<
       string,
-      { total: number; entries: number[]; baristas: string[] }
+      {
+        total: number;
+        cash: number;
+        card: number;
+        entries: number[];
+        baristas: string[];
+      }
     > = {};
 
     for (const row of cashRes.data || []) {
-      const entries = Array.isArray(row.entries)
-        ? row.entries.map(Number).filter((n) => Number.isFinite(n) && n > 0)
-        : [];
-      const total = entries.reduce((a, b) => a + b, 0);
+      const entries = sanitizeCashEntries(row.entries);
+      const { cash, card, total } = summarizeCashEntries(entries);
       cashByLocation[row.location] = {
         total,
+        cash,
+        card,
         entries,
         baristas: [],
       };
@@ -155,11 +162,12 @@ export async function GET(req: NextRequest) {
       if (!s.location) continue;
       const bName = baristaNameById.get(s.barista_id) || "—";
       if (!cashByLocation[s.location]) {
-        const entries = Array.isArray(s.cash_entries)
-          ? s.cash_entries.map(Number).filter((n) => Number.isFinite(n) && n > 0)
-          : [];
+        const entries = sanitizeCashEntries(s.cash_entries);
+        const { cash, card, total } = summarizeCashEntries(entries);
         cashByLocation[s.location] = {
-          total: entries.reduce((a, b) => a + b, 0),
+          total,
+          cash,
+          card,
           entries,
           baristas: [bName],
         };

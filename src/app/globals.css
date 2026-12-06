@@ -2718,6 +2718,114 @@ summary .sum {
   margin-top: 10px;
 }
 
+.sh-pay-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  padding: 3px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.sh-pay-btn {
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font: 600 13px/1 var(--body);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background 0.16s, color 0.16s, border-color 0.16s, transform 0.12s;
+}
+
+.sh-pay-btn:active {
+  transform: scale(0.96);
+}
+
+.sh-pay-btn svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sh-pay-btn.cash.active {
+  background: rgba(47, 111, 62, 0.15);
+  border-color: rgba(47, 111, 62, 0.45);
+  color: #2f6f3e;
+}
+
+.sh-pay-btn.card-m.active {
+  background: rgba(59, 130, 246, 0.15);
+  border-color: rgba(59, 130, 246, 0.45);
+  color: #2563eb;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .sh-pay-btn.cash.active,
+  :root:not([data-theme="light"]) .sh-kchip.is-cash .sh-ktag,
+  :root:not([data-theme="light"]) .adm-crow-split .split-cash {
+    color: #6ee794;
+  }
+  :root:not([data-theme="light"]) .sh-pay-btn.card-m.active,
+  :root:not([data-theme="light"]) .sh-kchip.is-card .sh-ktag,
+  :root:not([data-theme="light"]) .adm-crow-split .split-card {
+    color: #7db4ff;
+  }
+}
+
+.sh-kchip.is-cash {
+  border-color: rgba(47, 111, 62, 0.35);
+}
+
+.sh-kchip.is-card {
+  border-color: rgba(59, 130, 246, 0.38);
+}
+
+.sh-ktag {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.sh-kchip.is-cash .sh-ktag {
+  background: rgba(47, 111, 62, 0.14);
+  color: #2f6f3e;
+}
+
+.sh-kchip.is-card .sh-ktag {
+  background: rgba(59, 130, 246, 0.14);
+  color: #2563eb;
+}
+
+.sh-kbreakdown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 7px;
+  padding: 0 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sh-kbreakdown b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .sh-cash-row {
   display: flex;
   gap: 6px;
@@ -4889,10 +4997,46 @@ summary .sum {
   white-space: nowrap;
 }
 
+.adm-crow-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  flex: none;
+}
+
 .adm-crow-val {
   font: 700 14.5px/1.2 var(--display);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.adm-crow-split {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.adm-crow-split em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-crow-split .split-cash {
+  background: rgba(47, 111, 62, 0.13);
+  color: #2f6f3e;
+}
+
+.adm-crow-split .split-card {
+  background: rgba(59, 130, 246, 0.13);
+  color: #2563eb;
 }
 
 .adm-wo-summary {

@@ -25,6 +25,8 @@ interface District {
 
 interface CashSpotInfo {
   total: number;
+  cash?: number;
+  card?: number;
   entries: number[];
   baristas: string[];
 }
@@ -279,9 +281,14 @@ function AdminDashboardInner() {
     const map = data?.cashByLocation || {};
     return scopedSpots.map((loc) => {
       const info = map[loc];
+      const total = info?.total || 0;
+      const cash = info?.cash ?? total;
+      const card = info?.card ?? 0;
       return {
         loc,
-        total: info?.total || 0,
+        total,
+        cash,
+        card,
         entries: info?.entries || [],
         baristas: info?.baristas || [],
       };
@@ -310,6 +317,16 @@ function AdminDashboardInner() {
     [checkedRows]
   );
 
+  const selectedCashTotal = useMemo(
+    () => checkedRows.reduce((sum, r) => sum + r.cash, 0),
+    [checkedRows]
+  );
+
+  const selectedCardTotal = useMemo(
+    () => checkedRows.reduce((sum, r) => sum + r.card, 0),
+    [checkedRows]
+  );
+
   const formatShortDate = (dStr: string) => {
     const parts = dStr.split("-").map(Number);
     if (parts.length !== 3) return dStr;
@@ -327,13 +344,25 @@ function AdminDashboardInner() {
       const header = isRo
         ? `Case pentru ${formatShortDate(date)}${distLabel}:`
         : `Кассы за ${formatShortDate(date)}${distLabel}:`;
-      const lines = checkedRows.map(
-        (r) => `• ${r.loc} — ${fmtMoney(r.total)}`
-      );
+      const lines = checkedRows.map((r) => {
+        if (r.card > 0) {
+          const split = isRo
+            ? `num. ${fmt(r.cash)} / card ${fmt(r.card)}`
+            : `нал ${fmt(r.cash)} / карта ${fmt(r.card)}`;
+          return `• ${r.loc} — ${fmtMoney(r.total)} (${split})`;
+        }
+        return `• ${r.loc} — ${fmtMoney(r.total)}`;
+      });
       const footer = isRo
         ? `Total (${checkedRows.length}): ${fmtMoney(selectedTotal)}`
         : `Итого (${checkedRows.length}): ${fmtMoney(selectedTotal)}`;
-      text = `${header}\n${lines.join("\n")}\n——————————\n${footer}`;
+      const splitFooter =
+        selectedCardTotal > 0
+          ? isRo
+            ? `\nNumerar: ${fmtMoney(selectedCashTotal)} · Card: ${fmtMoney(selectedCardTotal)}`
+            : `\nНаличные: ${fmtMoney(selectedCashTotal)} · Карта: ${fmtMoney(selectedCardTotal)}`
+          : "";
+      text = `${header}\n${lines.join("\n")}\n——————————\n${footer}${splitFooter}`;
     }
 
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1125,9 +1154,16 @@ function AdminDashboardInner() {
                     {isRo ? "Predat" : "Сдали"}: {submittedCount} /{" "}
                     {scopedSpots.length}
                   </span>
-                  <span className="sh-hpill">
-                    {isRo ? "Selectate" : "Выбрано"}: {checkedRows.length}
-                  </span>
+                  {selectedTotal > 0 && (
+                    <span className="sh-hpill">
+                      {isRo ? "Num." : "Нал"}: {fmtMoney(selectedCashTotal)}
+                    </span>
+                  )}
+                  {selectedCardTotal > 0 && (
+                    <span className="sh-hpill">
+                      {isRo ? "Card" : "Карта"}: {fmtMoney(selectedCardTotal)}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -1268,8 +1304,24 @@ function AdminDashboardInner() {
                             </small>
                           )}
                         </span>
-                        <span className="adm-crow-val">
-                          {row.total > 0 ? fmtMoney(row.total) : "—"}
+                        <span className="adm-crow-right">
+                          <span className="adm-crow-val">
+                            {row.total > 0 ? fmtMoney(row.total) : "—"}
+                          </span>
+                          {row.total > 0 && (row.card > 0 || row.cash > 0) && (
+                            <span className="adm-crow-split">
+                              {row.cash > 0 && (
+                                <em className="split-cash">
+                                  {isRo ? "Num." : "Нал"} {fmt(row.cash)}
+                                </em>
+                              )}
+                              {row.card > 0 && (
+                                <em className="split-card">
+                                  {isRo ? "Card" : "Карта"} {fmt(row.card)}
+                                </em>
+                              )}
+                            </span>
+                          )}
                         </span>
                       </button>
                     );

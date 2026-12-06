@@ -2,9 +2,15 @@
 
 import { useEffect, useState } from "react";
 import LocationPicker, { GeminiSparkle } from "./LocationPicker";
+import {
+  decodeCashEntry,
+  encodeCashEntry,
+  PaymentMethod,
+  summarizeCashEntries,
+} from "@/lib/cashEntries";
 import { useCloud } from "@/lib/cloud";
 import { useI18n } from "@/lib/i18n";
-import { buzz, money, ymd } from "@/lib/utils";
+import { buzz, fmt, money, ymd } from "@/lib/utils";
 
 interface DayData {
   w: boolean;
@@ -42,7 +48,7 @@ const DEFAULT_STATE: ShiftsState = {
 const EMPTY_DAY: DayData = { w: false, p: 2, k: [] };
 
 function sumD(d: DayData): number {
-  return d.k.reduce((a, b) => a + b, 0);
+  return summarizeCashEntries(d.k).total;
 }
 
 function TrashIcon() {
@@ -56,7 +62,8 @@ function TrashIcon() {
 }
 
 export default function ShiftsTab() {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
+  const isRo = lang === "ro";
   const { bundle, configured, authenticated, syncCloud } = useCloud();
   const cur = t.shifts.currency;
   const fmtMoney = (n: number) => money(n, cur);
@@ -74,6 +81,7 @@ export default function ShiftsTab() {
   const [navDir, setNavDir] = useState<"prev" | "next" | null>(null);
   const [sel, setSel] = useState<string>("");
   const [kassaInput, setKassaInput] = useState("");
+  const [payMethod, setPayMethod] = useState<PaymentMethod>("cash");
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [detailsPane, setDetailsPane] = useState<"summary" | "rates">(
     "summary"
@@ -224,9 +232,10 @@ export default function ShiftsTab() {
     buzz();
     const v = parseFloat(kassaInput.replace(",", "."));
     if (!(v > 0) || !sel) return;
+    const encoded = encodeCashEntry(v, payMethod);
     updateDay(sel, (d, prev) => {
       const base = d.w ? d : applyShiftDefaults(d, prev);
-      return { ...base, w: true, k: [...base.k, v] };
+      return { ...base, w: true, k: [...base.k, encoded] };
     });
     setKassaInput("");
   };
@@ -297,6 +306,7 @@ export default function ShiftsTab() {
   const dayRate = rateD(selectedDay);
   const dayShare = shareD(selectedDay);
   const dayTips = selectedDay.tips || 0;
+  const dayCashSplit = summarizeCashEntries(selectedDay.k);
   const hasDayData =
     selectedDay.w || selectedDay.k.length > 0 || dayTips > 0;
   const tipsVisible = showTipsInput || dayTips > 0;
@@ -743,12 +753,59 @@ export default function ShiftsTab() {
               )}
 
               <div className="sh-cash-box">
+                <div className="sh-pay-seg" role="tablist">
+                  <button
+                    type="button"
+                    role="tab"
+                    className={`sh-pay-btn cash${
+                      payMethod === "cash" ? " active" : ""
+                    }`}
+                    aria-selected={payMethod === "cash"}
+                    onClick={() => {
+                      buzz();
+                      setPayMethod("cash");
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="2" y="6" width="20" height="12" rx="2.5" />
+                      <circle cx="12" cy="12" r="2.5" />
+                    </svg>
+                    <span>{isRo ? "Numerar" : "Наличные"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    className={`sh-pay-btn card-m${
+                      payMethod === "card" ? " active" : ""
+                    }`}
+                    aria-selected={payMethod === "card"}
+                    onClick={() => {
+                      buzz();
+                      setPayMethod("card");
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="2" y="5" width="20" height="14" rx="2.5" />
+                      <line x1="2" y1="10" x2="22" y2="10" />
+                    </svg>
+                    <span>{isRo ? "Card" : "Карта"}</span>
+                  </button>
+                </div>
+
                 <div className="sh-cash-row">
                   <input
                     type="text"
                     inputMode="numeric"
                     maxLength={5}
-                    placeholder={t.shifts.cashPlaceholder}
+                    placeholder={
+                      payMethod === "card"
+                        ? isRo
+                          ? "Sumă card"
+                          : "Сумма по карте"
+                        : isRo
+                          ? "Sumă numerar"
+                          : "Сумма наличными"
+                    }
                     aria-label={t.shifts.cashPlaceholder}
                     value={kassaInput}
                     onChange={(e) =>
@@ -786,27 +843,65 @@ export default function ShiftsTab() {
                 </div>
 
                 {selectedDay.k.length > 0 && (
-                  <div className="sh-kchips">
-                    {selectedDay.k.map((v, i) => (
-                      <span key={i} className="sh-kchip">
-                        {fmtMoney(v)}
-                        <button
-                          type="button"
-                          aria-label={t.shifts.deleteAria}
-                          onClick={() => {
-                            buzz();
-                            updateDay(sel, (d) => {
-                              const nextK = [...d.k];
-                              nextK.splice(i, 1);
-                              return { ...d, k: nextK };
-                            });
-                          }}
-                        >
-                          ×
-                        </button>
-                      </span>
-                    ))}
-                  </div>
+                  <>
+                    <div className="sh-kchips">
+                      {selectedDay.k.map((raw, i) => {
+                        const { method, amount } = decodeCashEntry(raw);
+                        return (
+                          <span
+                            key={i}
+                            className={`sh-kchip ${
+                              method === "card" ? "is-card" : "is-cash"
+                            }`}
+                          >
+                            <em className="sh-ktag">
+                              {method === "card"
+                                ? isRo
+                                  ? "Card"
+                                  : "Карта"
+                                : isRo
+                                  ? "Num."
+                                  : "Нал"}
+                            </em>
+                            {fmtMoney(amount)}
+                            <button
+                              type="button"
+                              aria-label={t.shifts.deleteAria}
+                              onClick={() => {
+                                buzz();
+                                updateDay(sel, (d) => {
+                                  const nextK = [...d.k];
+                                  nextK.splice(i, 1);
+                                  return { ...d, k: nextK };
+                                });
+                              }}
+                            >
+                              ×
+                            </button>
+                          </span>
+                        );
+                      })}
+                    </div>
+
+                    {(dayCashSplit.card > 0 || selectedDay.k.length > 1) && (
+                      <div className="sh-kbreakdown">
+                        <span>
+                          {isRo ? "Numerar" : "Нал"}:{" "}
+                          <b>{fmt(dayCashSplit.cash)}</b>
+                        </span>
+                        <span>·</span>
+                        <span>
+                          {isRo ? "Card" : "Карта"}:{" "}
+                          <b>{fmt(dayCashSplit.card)}</b>
+                        </span>
+                        <span>·</span>
+                        <span>
+                          {isRo ? "Total" : "Всего"}:{" "}
+                          <b>{fmtMoney(dayCashSplit.total)}</b>
+                        </span>
+                      </div>
+                    )}
+                  </>
                 )}
 
                 {tipsVisible && (
