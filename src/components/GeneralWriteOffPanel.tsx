@@ -1,18 +1,37 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import DatePicker from "./DatePicker";
 import LocationPicker from "./LocationPicker";
-import { Collapse, SegmentedControl } from "./ui/IosPrimitives";
+import { Collapse } from "./ui/IosPrimitives";
 import { LOCATIONS } from "@/data/locations";
-import { QUICK_TAGS, QuickTag, TagCategory } from "@/data/transferTags";
 import { CloudGeneralWriteOff, useCloud } from "@/lib/cloud";
 import { useI18n } from "@/lib/i18n";
-import { buzz, fmt, ymd } from "@/lib/utils";
+import { buzz, ymd } from "@/lib/utils";
 
 type WriteOffUnit = "pcs" | "g" | "ml" | "l";
 
-const UNIT_KEYS: WriteOffUnit[] = ["pcs", "g", "ml", "l"];
+const UNIT_CYCLE: WriteOffUnit[] = ["pcs", "g", "ml", "l"];
+
+interface DraftItem {
+  name: string;
+  qtyNum: number;
+  unit: WriteOffUnit;
+}
+
+const QUICK_ITEMS: { id: string; ru: string; ro: string; unit: WriteOffUnit }[] =
+  [
+    { id: "milk", ru: "Молоко", ro: "Lapte", unit: "l" },
+    { id: "lf-milk", ru: "Безлактозное", ro: "Fără lactoză", unit: "pcs" },
+    { id: "coffee", ru: "Кофе", ro: "Cafea", unit: "g" },
+    { id: "donuts", ru: "Пончики", ro: "Gogoși", unit: "pcs" },
+    { id: "syrup", ru: "Сироп", ro: "Sirop", unit: "ml" },
+    { id: "puree", ru: "Пюре", ro: "Piure", unit: "ml" },
+    { id: "juice", ru: "Сок", ro: "Suc", unit: "ml" },
+    { id: "cups", ru: "Стаканы", ro: "Pahare", unit: "pcs" },
+    { id: "tea", ru: "Чай", ro: "Ceai", unit: "pcs" },
+    { id: "ice-cream", ru: "Мороженое", ro: "Înghețată", unit: "g" },
+  ];
 
 const REASONS = [
   { id: "expired", ru: "Просрочка", ro: "Expirat" },
@@ -81,12 +100,10 @@ export default function GeneralWriteOffPanel() {
   const [autoLoc, setAutoLoc] = useState(false);
   const [woDate, setWoDate] = useState<string>("");
   const [reason, setReason] = useState<string>("");
-  const [tagCat, setTagCat] = useState<TagCategory>("milk");
-  const [selectedTag, setSelectedTag] = useState<QuickTag | null>(null);
   const [itemName, setItemName] = useState("");
   const [itemQty, setItemQty] = useState("1");
   const [unit, setUnit] = useState<WriteOffUnit>("pcs");
-  const [items, setItems] = useState<{ name: string; qty: string }[]>([]);
+  const [items, setItems] = useState<DraftItem[]>([]);
   const [history, setHistory] = useState<CloudGeneralWriteOff[]>([]);
   const [histOpen, setHistOpen] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
@@ -104,7 +121,6 @@ export default function GeneralWriteOffPanel() {
       );
       if (Array.isArray(raw)) {
         setHistory(raw);
-        if (raw.length > 0 && raw.length <= 4) setHistOpen(true);
       }
       const best = getLocalPrimarySpot();
       if (best) {
@@ -124,12 +140,6 @@ export default function GeneralWriteOffPanel() {
   useEffect(() => {
     if (!authenticated || !bundle) return;
     setHistory(bundle.generalWriteOffs || []);
-    if (
-      (bundle.generalWriteOffs || []).length > 0 &&
-      (bundle.generalWriteOffs || []).length <= 4
-    ) {
-      setHistOpen(true);
-    }
     if (bundle.barista.primaryLoc && (!location || autoLoc)) {
       setLocation(bundle.barista.primaryLoc);
       setAutoLoc(true);
@@ -145,11 +155,6 @@ export default function GeneralWriteOffPanel() {
     }
   }, [history, hydrated, configured]);
 
-  const visibleTags = useMemo(
-    () => QUICK_TAGS.filter((tag) => tag.cat === tagCat),
-    [tagCat]
-  );
-
   const unitLabel = (u: WriteOffUnit) => {
     if (u === "pcs") return isRo ? "buc" : "шт";
     if (u === "g") return isRo ? "g" : "г";
@@ -157,68 +162,77 @@ export default function GeneralWriteOffPanel() {
     return isRo ? "l" : "л";
   };
 
-  const handlePickTag = (tag: QuickTag) => {
+  const stepForUnit = (u: WriteOffUnit) => (u === "g" || u === "ml" ? 50 : 1);
+
+  const cycleUnit = () => {
     buzz();
-    const label = isRo ? tag.ro : tag.ru;
-    if (selectedTag?.id === tag.id && itemName === label) {
-      const curNum = parseFloat(itemQty.replace(",", "."));
-      const nextNum = Number.isFinite(curNum) ? curNum + 1 : 1;
-      setItemQty(String(nextNum));
-      return;
-    }
-    setItemName(label);
-    const mappedUnit: WriteOffUnit =
-      tag.defaultUnit === "l"
-        ? "l"
-        : tag.defaultUnit === "kg"
-          ? "g"
-          : "pcs";
-    setUnit(mappedUnit);
-    setSelectedTag(tag);
-    if (!itemQty.trim()) setItemQty("1");
+    setUnit((prev) => {
+      const next = UNIT_CYCLE[(UNIT_CYCLE.indexOf(prev) + 1) % UNIT_CYCLE.length];
+      if ((next === "g" || next === "ml") && itemQty === "1") {
+        setItemQty("100");
+      } else if ((next === "pcs" || next === "l") && itemQty === "100") {
+        setItemQty("1");
+      }
+      return next;
+    });
   };
 
-  const stepQty = (delta: number) => {
+  const handleQuickAdd = (q: (typeof QUICK_ITEMS)[number]) => {
     buzz();
-    const curNum = parseFloat(itemQty.replace(",", "."));
-    const base = Number.isFinite(curNum) ? curNum : 0;
-    const step = unit === "g" || unit === "ml" ? delta * 50 : delta;
-    const minVal = unit === "g" || unit === "ml" ? 10 : 0.5;
-    const next = Math.max(minVal, Math.round((base + step) * 10) / 10);
-    setItemQty(String(next));
+    const label = isRo ? q.ro : q.ru;
+    const defaultQty = q.unit === "g" || q.unit === "ml" ? 100 : 1;
+    setItems((prev) => {
+      const idx = prev.findIndex((it) => it.name === label);
+      if (idx >= 0) {
+        return prev.map((it, i) =>
+          i === idx
+            ? {
+                ...it,
+                qtyNum:
+                  Math.round((it.qtyNum + stepForUnit(it.unit)) * 10) / 10,
+              }
+            : it
+        );
+      }
+      return [...prev, { name: label, qtyNum: defaultQty, unit: q.unit }];
+    });
   };
 
-  const buildQtyString = (rawQty: string): string => {
-    const trimmed = rawQty.trim();
-    if (!trimmed) return "";
-    const uLbl = unitLabel(unit);
-    const num = parseFloat(trimmed.replace(",", "."));
-    if (
-      selectedTag?.packMl &&
-      unit === "pcs" &&
-      Number.isFinite(num) &&
-      num > 0
-    ) {
-      const totalMl = Math.round(num * selectedTag.packMl);
-      const volStr =
-        totalMl >= 1000
-          ? `${fmt(totalMl / 1000)} ${unitLabel("l")}`
-          : `${totalMl} ${unitLabel("ml")}`;
-      return `${trimmed} ${uLbl} (${volStr})`;
-    }
-    if (/[a-zA-Zа-яА-Я]/.test(trimmed)) return trimmed;
-    return `${trimmed} ${uLbl}`;
-  };
-
-  const handleAddItem = () => {
-    const name = itemName.trim();
-    if (!name) return;
+  const handleAddCustom = () => {
+    const clean = itemName.trim();
+    if (!clean) return;
     buzz();
-    setItems((prev) => [...prev, { name, qty: buildQtyString(itemQty) }]);
+    const parsed = parseFloat(itemQty.replace(",", "."));
+    const qtyNum =
+      Number.isFinite(parsed) && parsed > 0
+        ? parsed
+        : unit === "g" || unit === "ml"
+          ? 100
+          : 1;
+    setItems((prev) => [...prev, { name: clean, qtyNum, unit }]);
     setItemName("");
-    setItemQty("1");
-    setSelectedTag(null);
+    setItemQty(unit === "g" || unit === "ml" ? "100" : "1");
   };
+
+  const bumpDraftItem = (idx: number, delta: number) => {
+    buzz();
+    setItems((prev) =>
+      prev
+        .map((it, i) => {
+          if (i !== idx) return it;
+          const step = stepForUnit(it.unit);
+          const next = Math.round((it.qtyNum + delta * step) * 10) / 10;
+          return next <= 0 ? null : { ...it, qtyNum: next };
+        })
+        .filter((x): x is DraftItem => x !== null)
+    );
+  };
+
+  const serializeItems = (list: DraftItem[]) =>
+    list.map((it) => ({
+      name: it.name,
+      qty: `${it.qtyNum} ${unitLabel(it.unit)}`,
+    }));
 
   const formatDateShort = (dateStr?: string, fallbackTs?: number) => {
     if (dateStr) {
@@ -265,6 +279,7 @@ export default function GeneralWriteOffPanel() {
     if (!canSave) return;
     buzz();
     const loc = location || "—";
+    const serialized = serializeItems(items);
     const tempId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const rec: CloudGeneralWriteOff = {
       id: tempId,
@@ -272,12 +287,11 @@ export default function GeneralWriteOffPanel() {
       date: woDate || ymd(new Date()),
       location: loc,
       reason: reason || undefined,
-      items: [...items],
+      items: serialized,
     };
     setHistory((prev) => [rec, ...prev].slice(0, 100));
     setItems([]);
     setReason("");
-    setHistOpen(true);
     setSavedToast(true);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setSavedToast(false), 1600);
@@ -322,18 +336,12 @@ export default function GeneralWriteOffPanel() {
     void syncCloud({ action: "clearGeneralWriteOffs" });
   };
 
-  const categories = [
-    { id: "milk" as const, label: t.transfers.catMilk },
-    { id: "bar" as const, label: t.transfers.catBar },
-    { id: "flavor" as const, label: t.transfers.catFlavor },
-    { id: "cups" as const, label: t.transfers.catCups },
-  ];
-
   return (
     <div className="subpanel-fade">
-      <section className="card" style={{ marginTop: 0 }}>
-        <div className="gwo-top-row">
-          <div className="gwo-spot-wrap">
+      <section className="card wo-simple-card">
+        {/* Quiet 1-line Spot & Date Context */}
+        <div className="wo-ctx-row">
+          <div className="wo-ctx-spot">
             <LocationPicker
               value={location}
               locations={LOCATIONS}
@@ -344,352 +352,261 @@ export default function GeneralWriteOffPanel() {
               }}
             />
           </div>
-          <div className="tr-date-inline">
+          <div className="wo-ctx-date">
             <DatePicker value={woDate} onChange={setWoDate} />
           </div>
         </div>
 
-        <div className="gwo-reasons">
-          {REASONS.map((r) => {
-            const label = isRo ? r.ro : r.ru;
-            const active = reason === label;
+        {/* Clean 1-row Quick Input */}
+        <div className="wo-input-bar">
+          <input
+            type="text"
+            className="wo-name-field"
+            placeholder={isRo ? "Ce casezi?…" : "Что списать?…"}
+            value={itemName}
+            onChange={(e) => setItemName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleAddCustom();
+              }
+            }}
+          />
+          <input
+            type="text"
+            inputMode="decimal"
+            className="wo-qty-field"
+            value={itemQty}
+            aria-label="Quantity"
+            onChange={(e) =>
+              setItemQty(e.target.value.replace(/[^0-9.,]/g, "").slice(0, 5))
+            }
+          />
+          <button
+            type="button"
+            className="wo-unit-pill"
+            onClick={cycleUnit}
+            title={isRo ? "Schimbă unitatea" : "Сменить единицу"}
+          >
+            {unitLabel(unit)}
+          </button>
+          <button
+            type="button"
+            className="wo-plus-orb"
+            disabled={!itemName.trim()}
+            aria-label={t.transfers.addAria}
+            onClick={handleAddCustom}
+          >
+            +
+          </button>
+        </div>
+
+        {/* Single Horizontal Scrollable Quick-Add Strip */}
+        <div className="wo-quick-strip">
+          {QUICK_ITEMS.map((q) => {
+            const label = isRo ? q.ro : q.ru;
+            const existing = items.find((it) => it.name === label);
             return (
               <button
-                key={r.id}
+                key={q.id}
                 type="button"
-                className={`gwo-reason-chip${active ? " active" : ""}`}
-                aria-pressed={active}
-                onClick={() => {
-                  buzz();
-                  setReason((prev) => (prev === label ? "" : label));
-                }}
+                className={`wo-qpill${existing ? " active" : ""}`}
+                onClick={() => handleQuickAdd(q)}
               >
-                {label}
+                <span>{label}</span>
+                {existing && <b>{existing.qtyNum}</b>}
               </button>
             );
           })}
         </div>
 
-        <div className="tr-quick">
-          <SegmentedControl
-            size="sm"
-            items={categories}
-            value={tagCat}
-            onChange={setTagCat}
-          />
-
-          <div className="tr-quick-tags">
-            {visibleTags.map((tag) => {
-              const label = isRo ? tag.ro : tag.ru;
-              const isSelected = selectedTag?.id === tag.id;
-              return (
-                <button
-                  key={tag.id}
-                  type="button"
-                  className={`tr-qtag${isSelected ? " active" : ""}`}
-                  onClick={() => handlePickTag(tag)}
-                >
-                  <span>{label}</span>
-                  {tag.packMl && <small>{tag.packMl}</small>}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="tr-compose-box">
-          <div className="tr-name-wrap">
-            <input
-              type="text"
-              className="tr-name-inp"
-              placeholder={
-                isRo
-                  ? "Produs de casat (ex. Lapte, Gogoși)…"
-                  : "Что списать (напр. Молоко, Пончики)…"
-              }
-              value={itemName}
-              onChange={(e) => {
-                setItemName(e.target.value);
-                if (selectedTag) {
-                  const tagLabel = isRo ? selectedTag.ro : selectedTag.ru;
-                  if (e.target.value !== tagLabel) setSelectedTag(null);
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  handleAddItem();
-                }
-              }}
-            />
-            {itemName && (
-              <button
-                type="button"
-                className="tr-inp-clr"
-                aria-label={t.picker.clearSearch}
-                onClick={() => {
-                  buzz();
-                  setItemName("");
-                  setSelectedTag(null);
-                }}
-              >
-                ×
-              </button>
-            )}
-          </div>
-
-          <div className="tr-ctrl-bar">
-            <div className="tr-stepper">
-              <button
-                type="button"
-                className="tr-step-btn"
-                aria-label="−"
-                onClick={() => stepQty(-1)}
-              >
-                −
-              </button>
-              <input
-                type="text"
-                inputMode="decimal"
-                className="tr-step-inp"
-                placeholder="1"
-                value={itemQty}
-                onChange={(e) =>
-                  setItemQty(e.target.value.replace(/[^0-9.,]/g, "").slice(0, 6))
-                }
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    handleAddItem();
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className="tr-step-btn"
-                aria-label="+"
-                onClick={() => stepQty(1)}
-              >
-                +
-              </button>
-            </div>
-
-            <div className="tr-units">
-              {UNIT_KEYS.map((u) => (
-                <button
-                  key={u}
-                  type="button"
-                  className="tr-unit"
-                  aria-pressed={unit === u}
-                  onClick={() => {
-                    buzz();
-                    setUnit(u);
-                  }}
-                >
-                  {unitLabel(u)}
-                </button>
+        {/* Clean Basket List */}
+        <Collapse open={items.length > 0}>
+          <div className="wo-basket">
+            <div className="wo-basket-list">
+              {items.map((it, idx) => (
+                <div key={`${it.name}-${idx}`} className="wo-basket-row">
+                  <span className="wo-bname">{it.name}</span>
+                  <div className="wo-bstepper">
+                    <button
+                      type="button"
+                      aria-label="−"
+                      onClick={() => bumpDraftItem(idx, -1)}
+                    >
+                      −
+                    </button>
+                    <span>
+                      {it.qtyNum} {unitLabel(it.unit)}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="+"
+                      onClick={() => bumpDraftItem(idx, 1)}
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
               ))}
             </div>
 
-            <button
-              type="button"
-              className="tr-add-fab"
-              aria-label={t.transfers.addAria}
-              disabled={!itemName.trim()}
-              onClick={handleAddItem}
-            >
-              +
-            </button>
-          </div>
-        </div>
-
-        <Collapse open={items.length > 0}>
-          <div className="tr-basket">
-            <div className="tr-basket-head">
-              <span>
-                {isRo
-                  ? `De casat (${items.length})`
-                  : `К списанию (${items.length})`}
-              </span>
-              <button
-                type="button"
-                className="tr-basket-clr"
-                onClick={() => {
-                  buzz();
-                  setItems([]);
-                }}
-              >
-                {t.transfers.clearBasket}
-              </button>
-            </div>
-            <ul className="tr-items">
-              {items.map((it, idx) => (
-                <li key={`${it.name}-${idx}`} className="tr-item-row">
-                  <span className="tr-item-idx">{idx + 1}</span>
-                  <span className="tr-item-name">{it.name}</span>
-                  {it.qty && <span className="tr-qty-pill">{it.qty}</span>}
+            <div className="wo-reason-row">
+              {REASONS.map((r) => {
+                const label = isRo ? r.ro : r.ru;
+                const active = reason === label;
+                return (
                   <button
+                    key={r.id}
                     type="button"
-                    className="tr-row-del"
-                    aria-label={t.shifts.deleteAria}
+                    className={`wo-rchip${active ? " active" : ""}`}
                     onClick={() => {
                       buzz();
-                      setItems((prev) => prev.filter((_, i) => i !== idx));
+                      setReason((prev) => (prev === label ? "" : label));
                     }}
                   >
-                    ×
+                    {label}
                   </button>
-                </li>
-              ))}
-            </ul>
+                );
+              })}
+            </div>
           </div>
         </Collapse>
 
-        <div className="tr-actions">
+        {/* Simple Pill CTA + Copy Icon */}
+        <div className="wo-cta-row">
           <button
             type="button"
-            className={`writeoff-btn tr-save${savedToast ? " saved" : ""}`}
+            className={`wo-pill-cta${savedToast ? " saved" : ""}`}
             disabled={!canSave && !savedToast}
             onClick={handleSave}
           >
             {savedToast
               ? t.calc.writtenOff
-              : isRo
-                ? "Casează"
-                : "Списать"}
+              : items.length > 0
+                ? `${isRo ? "Casează" : "Списать"} · ${items.length}`
+                : isRo
+                  ? "Casează"
+                  : "Списать"}
           </button>
           <button
             type="button"
-            className={`chip tr-copy${copiedId === "draft" ? " copied" : ""}`}
+            className={`wo-copy-orb${copiedId === "draft" ? " copied" : ""}`}
             disabled={!canSave}
+            aria-label={t.transfers.copy}
             onClick={() =>
               copyText(
-                formatRecordText(location || "—", items, reason, woDate),
+                formatRecordText(
+                  location || "—",
+                  serializeItems(items),
+                  reason,
+                  woDate
+                ),
                 "draft"
               )
             }
           >
-            <CopyIcon />
-            <span>
-              {copiedId === "draft" ? t.transfers.copied : t.transfers.copy}
-            </span>
+            {copiedId === "draft" ? "✓" : <CopyIcon />}
           </button>
         </div>
       </section>
 
-      <section className="card tr-hist-section">
-        <div className="tr-hist-bar">
-          <button
-            type="button"
-            className={`sh-drawer-btn tr-hist-toggle${histOpen ? " open" : ""}`}
-            aria-expanded={histOpen}
-            onClick={() => {
-              buzz();
-              setHistOpen((v) => !v);
-            }}
-          >
-            <span>
-              {isRo ? "Istoric casări generale" : "История обычных списаний"}
-            </span>
-            <span className="sh-drawer-right">
-              {history.length > 0 && (
-                <span className="rec-count">{history.length}</span>
-              )}
-              <span className="sh-chev" aria-hidden="true">
-                ›
-              </span>
-            </span>
-          </button>
-          {histOpen && history.length > 0 && (
-            <button
-              type="button"
-              className="sh-trash-btn"
-              aria-label={t.calc.historyClear}
-              onClick={handleClear}
-            >
-              <TrashIcon />
-            </button>
-          )}
-        </div>
+      {/* Minimal History Pill + Collapsible List */}
+      <div className="wo-util-pills">
+        <button
+          type="button"
+          className={`wo-util-pill${histOpen ? " active" : ""}`}
+          onClick={() => {
+            buzz();
+            setHistOpen((v) => !v);
+          }}
+        >
+          {isRo ? "Istoric" : "История"}
+          {history.length > 0 && <span>{history.length}</span>}
+        </button>
+      </div>
 
-        <Collapse open={histOpen}>
-          <div className="tr-hist-body">
-            {history.length > 0 ? (
-              <div className="tr-hist-cards">
-                {history.map((rec) => {
-                  const d = new Date(rec.ts);
-                  const tm = `${String(d.getHours()).padStart(2, "0")}:${String(
-                    d.getMinutes()
-                  ).padStart(2, "0")}`;
-                  return (
-                    <article key={rec.id} className="tr-hist-card">
-                      <div className="tr-hist-top">
-                        <div className="tr-hist-route">
-                          <span className="tr-spot-chip from">
-                            {rec.location}
-                          </span>
-                          {rec.reason && (
-                            <span className="gwo-reason-badge">
-                              {rec.reason}
-                            </span>
-                          )}
-                        </div>
-                        <div className="tr-hist-btns">
-                          <button
-                            type="button"
-                            className={`tr-mini-btn${
-                              copiedId === rec.id ? " copied" : ""
-                            }`}
-                            aria-label={t.transfers.copy}
-                            onClick={() =>
-                              copyText(
-                                formatRecordText(
-                                  rec.location,
-                                  rec.items,
-                                  rec.reason,
-                                  rec.date
-                                ),
-                                rec.id
-                              )
-                            }
-                          >
-                            {copiedId === rec.id ? "✓" : <CopyIcon />}
-                          </button>
-                          <button
-                            type="button"
-                            className="tr-mini-btn"
-                            aria-label={t.shifts.deleteAria}
-                            onClick={() => handleDelete(rec.id)}
-                          >
-                            ×
-                          </button>
-                        </div>
-                      </div>
-                      <div className="tr-hist-date">
-                        {formatDateShort(rec.date, rec.ts)} · {tm}
-                      </div>
-                      <div className="tr-tags">
-                        {rec.items.map((it, i) => (
-                          <span key={i} className="tr-tag">
-                            {it.name}
-                            {it.qty && <b>{it.qty}</b>}
-                          </span>
-                        ))}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="how" style={{ marginTop: 10 }}>
-                {isRo
-                  ? "Adaugă poziții și apasă «Casează» — lista se salvează aici."
-                  : "Добавь позиции и нажми «Списать» — запись появится здесь и у менеджера."}
-              </p>
+      <Collapse open={histOpen}>
+        <section className="card wo-util-card">
+          <div className="calc-pane-head">
+            <strong>{isRo ? "Istoric casări" : "История списаний"}</strong>
+            {history.length > 0 && (
+              <button
+                type="button"
+                className="sh-trash-btn"
+                aria-label={t.calc.historyClear}
+                onClick={handleClear}
+              >
+                <TrashIcon />
+              </button>
             )}
           </div>
-        </Collapse>
-      </section>
+
+          {history.length > 0 ? (
+            <div className="wo-hist-list">
+              {history.map((rec) => {
+                const d = new Date(rec.ts);
+                const tm = `${String(d.getHours()).padStart(2, "0")}:${String(
+                  d.getMinutes()
+                ).padStart(2, "0")}`;
+                return (
+                  <div key={rec.id} className="wo-hist-row">
+                    <div className="wo-hist-info">
+                      <b>
+                        {rec.items
+                          .map((it) =>
+                            it.qty ? `${it.name} (${it.qty})` : it.name
+                          )
+                          .join(", ")}
+                      </b>
+                      <small>
+                        {rec.location}
+                        {rec.reason ? ` · ${rec.reason}` : ""} ·{" "}
+                        {formatDateShort(rec.date, rec.ts)} {tm}
+                      </small>
+                    </div>
+                    <div className="tr-hist-btns">
+                      <button
+                        type="button"
+                        className={`tr-mini-btn${
+                          copiedId === rec.id ? " copied" : ""
+                        }`}
+                        aria-label={t.transfers.copy}
+                        onClick={() =>
+                          copyText(
+                            formatRecordText(
+                              rec.location,
+                              rec.items,
+                              rec.reason,
+                              rec.date
+                            ),
+                            rec.id
+                          )
+                        }
+                      >
+                        {copiedId === rec.id ? "✓" : <CopyIcon />}
+                      </button>
+                      <button
+                        type="button"
+                        className="tr-mini-btn"
+                        aria-label={t.shifts.deleteAria}
+                        onClick={() => handleDelete(rec.id)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="how">
+              {isRo
+                ? "Apasă pe un produs de mai sus și apoi «Casează»."
+                : "Нажми на товар выше и потом «Списать» — запись появится здесь."}
+            </p>
+          )}
+        </section>
+      </Collapse>
     </div>
   );
 }
