@@ -5269,20 +5269,47 @@ main.lang-swap .foot {
 }
 
 .wo-unit-pill {
+  width: 56px;
   height: 30px;
-  padding: 0 9px;
-  border: 0;
+  padding: 0 7px 0 9px;
+  border: 1px solid var(--accent-border);
   border-radius: 999px;
-  background: var(--surface);
-  color: var(--muted);
-  font: 600 12px/1 var(--body);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 700 12px/1 var(--body);
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
   cursor: pointer;
   flex: none;
-  transition: transform 0.14s var(--spring-pop);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: transform 0.14s var(--spring-pop), background 0.16s, border-color 0.16s;
 }
 
 .wo-unit-pill:active {
   transform: scale(0.92);
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.wo-unit-label {
+  flex: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.wo-unit-chev {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.78;
 }
 
 .wo-plus-orb {

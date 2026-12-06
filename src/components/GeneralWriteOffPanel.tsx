@@ -386,9 +386,18 @@ export default function GeneralWriteOffPanel() {
             type="button"
             className="wo-unit-pill"
             onClick={cycleUnit}
+            aria-label={isRo ? "Schimbă unitatea" : "Сменить единицу"}
             title={isRo ? "Schimbă unitatea" : "Сменить единицу"}
           >
-            {unitLabel(unit)}
+            <span className="wo-unit-label">{unitLabel(unit)}</span>
+            <svg
+              className="wo-unit-chev"
+              viewBox="0 0 12 12"
+              aria-hidden="true"
+            >
+              <path d="M3.5 4.5 6 2l2.5 2.5" />
+              <path d="M3.5 7.5 6 10l2.5-2.5" />
+            </svg>
           </button>
           <button
             type="button"
