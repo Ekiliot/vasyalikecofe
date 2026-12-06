@@ -65,33 +65,38 @@ export default function AdminLoginPage() {
       </div>
 
       <section className={`card adm-login-card-v2${shake ? " shake" : ""}`}>
+        <h2 className="adm-login-title">Вход для менеджера</h2>
         <form onSubmit={handleSubmit} className="adm-form-v2">
           <div className="adm-inp-group">
-            <input
-              type="email"
-              required
-              autoComplete="email"
-              placeholder="Email"
-              aria-label="Email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                setError("");
-              }}
-            />
+            <label className="adm-inp-row">
+              <span>Email</span>
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                placeholder="manager@example.com"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setError("");
+                }}
+              />
+            </label>
             <span className="adm-inp-div" aria-hidden="true" />
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              placeholder="Пароль"
-              aria-label="Пароль"
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                setError("");
-              }}
-            />
+            <label className="adm-inp-row">
+              <span>Пароль</span>
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setError("");
+                }}
+              />
+            </label>
           </div>
 
           {error && <p className="pin-err show">{error}</p>}
