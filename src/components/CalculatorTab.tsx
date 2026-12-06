@@ -67,7 +67,7 @@ function usePopOnChange(value: string | null) {
 export default function CalculatorTab() {
   const { lang, t } = useI18n();
   const isRo = lang === "ro";
-  const { bundle, authenticated, syncCloud } = useCloud();
+  const { bundle, configured, authenticated, syncCloud } = useCloud();
   const [mode, setMode] = useState<CalcMode>("writeoff");
   const [mixBasis, setMixBasis] = useState<MixBasis>("halva");
   const [mixInput, setMixInput] = useState("180");
@@ -133,13 +133,13 @@ export default function CalculatorTab() {
   }, [authenticated, bundle]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || configured) return;
     try {
       localStorage.setItem("halva_history_v1", JSON.stringify(history));
     } catch {
       // Ignore storage access errors
     }
-  }, [history, hydrated]);
+  }, [history, hydrated, configured]);
 
   const formatTs = (ts: number) => {
     const d = new Date(ts);

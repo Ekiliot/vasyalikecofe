@@ -91,6 +91,25 @@ const EMPTY_LOCAL: LocalDataSummary = {
   transfersCount: 0,
 };
 
+const LEGACY_LOCAL_KEYS = [
+  "shifts_v1",
+  "halva_history_v1",
+  "general_writeoffs_v1",
+  "transfers_v1",
+  "like_pending_auto_import",
+];
+
+export function clearLocalLegacyData(): void {
+  try {
+    for (const k of LEGACY_LOCAL_KEYS) {
+      localStorage.removeItem(k);
+    }
+    localStorage.setItem("like_cloud_imported", "1");
+  } catch {
+    // Ignore
+  }
+}
+
 export function getLocalDataSummary(): LocalDataSummary {
   try {
     if (localStorage.getItem("like_cloud_imported") === "1") {
@@ -196,8 +215,7 @@ export function CloudProvider({ children }: { children: React.ReactNode }) {
       if (!res.ok) return false;
       const json = await res.json();
       if (json && json.ok) {
-        localStorage.setItem("like_cloud_imported", "1");
-        localStorage.removeItem("like_pending_auto_import");
+        clearLocalLegacyData();
         setHasLocalToImport(false);
         setLocalSummary(EMPTY_LOCAL);
         return true;
@@ -337,12 +355,7 @@ export function CloudProvider({ children }: { children: React.ReactNode }) {
   }, [performImportRequest, refreshBundle]);
 
   const dismissImport = useCallback(() => {
-    try {
-      localStorage.setItem("like_cloud_imported", "1");
-      localStorage.removeItem("like_pending_auto_import");
-    } catch {
-      // Ignore
-    }
+    clearLocalLegacyData();
     setHasLocalToImport(false);
     setLocalSummary(EMPTY_LOCAL);
   }, []);

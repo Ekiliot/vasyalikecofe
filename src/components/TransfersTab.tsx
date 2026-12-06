@@ -103,7 +103,7 @@ function TrashIcon() {
 
 export default function TransfersTab() {
   const { lang, t } = useI18n();
-  const { bundle, authenticated, syncCloud } = useCloud();
+  const { bundle, configured, authenticated, syncCloud } = useCloud();
   const [fromLoc, setFromLoc] = useState<string | undefined>(undefined);
   const [autoFrom, setAutoFrom] = useState(false);
   const [toLoc, setToLoc] = useState<string | undefined>(undefined);
@@ -175,13 +175,13 @@ export default function TransfersTab() {
   }, [authenticated, bundle, fromLoc, autoFrom]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || configured) return;
     try {
       localStorage.setItem("transfers_v1", JSON.stringify(history));
     } catch {
       // Ignore storage errors
     }
-  }, [history, hydrated]);
+  }, [history, hydrated, configured]);
 
   useEffect(() => {
     if (!hydrated) return;

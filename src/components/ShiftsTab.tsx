@@ -57,7 +57,7 @@ function TrashIcon() {
 
 export default function ShiftsTab() {
   const { t } = useI18n();
-  const { bundle, authenticated, syncCloud } = useCloud();
+  const { bundle, configured, authenticated, syncCloud } = useCloud();
   const cur = t.shifts.currency;
   const fmtMoney = (n: number) => money(n, cur);
 
@@ -136,13 +136,13 @@ export default function ShiftsTab() {
   }, [authenticated, bundle]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || configured) return;
     try {
       localStorage.setItem("shifts_v1", JSON.stringify(state));
     } catch {
       // Ignore storage errors
     }
-  }, [state, hydrated]);
+  }, [state, hydrated, configured]);
 
   useEffect(() => {
     setShowTipsInput(false);

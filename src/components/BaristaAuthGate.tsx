@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
+  clearLocalLegacyData,
   getLocalDataSummary,
   LocalDataSummary,
   useCloud,
@@ -433,6 +434,23 @@ export default function BaristaAuthGate() {
               </b>
               <small>{formatLocalParts()}</small>
             </div>
+            <button
+              type="button"
+              className="pin-local-close"
+              aria-label={isRo ? "Șterge datele vechi" : "Удалить старые данные"}
+              onClick={() => {
+                buzz();
+                clearLocalLegacyData();
+                setLocalInfo({
+                  hasData: false,
+                  shiftsCount: 0,
+                  writeOffsCount: 0,
+                  transfersCount: 0,
+                });
+              }}
+            >
+              ×
+            </button>
           </div>
           <p className="pin-local-desc">
             {isRo

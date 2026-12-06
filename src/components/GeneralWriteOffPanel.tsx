@@ -73,7 +73,7 @@ function TrashIcon() {
 
 export default function GeneralWriteOffPanel() {
   const { lang, t } = useI18n();
-  const { bundle, authenticated, syncCloud } = useCloud();
+  const { bundle, configured, authenticated, syncCloud } = useCloud();
   const isRo = lang === "ro";
 
   const [location, setLocation] = useState<string | undefined>(undefined);
@@ -136,13 +136,13 @@ export default function GeneralWriteOffPanel() {
   }, [authenticated, bundle, location, autoLoc]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || configured) return;
     try {
       localStorage.setItem("general_writeoffs_v1", JSON.stringify(history));
     } catch {
       // Ignore
     }
-  }, [history, hydrated]);
+  }, [history, hydrated, configured]);
 
   const visibleTags = useMemo(
     () => QUICK_TAGS.filter((tag) => tag.cat === tagCat),
