@@ -1,9 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { buzz } from "@/lib/utils";
+
+const LETTERS = ["l", "i", "k", "e"];
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -43,12 +46,22 @@ export default function AdminLoginPage() {
   return (
     <main className="pin-screen">
       <div className="pin-top">
-        <div className="pin-logo">like</div>
+        <div className="pin-top-glow" aria-hidden="true" />
+        <div className="pin-brand-left">
+          <div className="pin-logo mark intro" aria-label="like">
+            {LETTERS.map((ch, idx) => (
+              <span key={idx} style={{ "--i": idx } as React.CSSProperties}>
+                {ch}
+              </span>
+            ))}
+          </div>
+          <p className="pin-sub">Панель управления</p>
+        </div>
         <span className="adm-badge">Admin</span>
       </div>
 
-      <section className="card adm-login-card">
-        <h2>Вход для администратора</h2>
+      <section className="card pin-card adm-login-card">
+        <h2>Вход для менеджера</h2>
         <form onSubmit={handleSubmit} className="adm-form">
           <label className="adm-field">
             <span>Email</span>
@@ -74,13 +87,18 @@ export default function AdminLoginPage() {
             />
           </label>
 
-          {error && <p className="pin-err">{error}</p>}
+          {error && <p className="pin-err show">{error}</p>}
 
           <button type="submit" className="writeoff-btn" disabled={busy}>
             {busy ? "Входим…" : "Войти"}
           </button>
         </form>
       </section>
+
+      <Link href="/" className="pin-admin-link">
+        <span aria-hidden="true">‹</span>
+        <span>Вход для баристы</span>
+      </Link>
     </main>
   );
 }
