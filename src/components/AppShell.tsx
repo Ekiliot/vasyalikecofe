@@ -4,17 +4,17 @@ import { useEffect, useRef, useState } from "react";
 import BaristaAuthGate from "./BaristaAuthGate";
 import BrandHeader from "./BrandHeader";
 import CalculatorTab from "./CalculatorTab";
+import GeneralWriteOffPanel from "./GeneralWriteOffPanel";
 import MenuTab from "./MenuTab";
 import ShiftsTab from "./ShiftsTab";
 import TransfersTab from "./TransfersTab";
-import { SegmentedControl } from "./ui/IosPrimitives";
 import { CloudProvider, useCloud } from "@/lib/cloud";
 import { I18nProvider, useI18n } from "@/lib/i18n";
 import { buzz } from "@/lib/utils";
 
-type TabId = "calc" | "menu" | "shifts" | "transfers";
+type TabId = "calc" | "writeoffs" | "menu" | "shifts" | "transfers";
 
-const TAB_ORDER: TabId[] = ["calc", "menu", "shifts", "transfers"];
+const TAB_ORDER: TabId[] = ["calc", "writeoffs", "menu", "shifts", "transfers"];
 
 function TabIcon({ id }: { id: TabId }) {
   switch (id) {
@@ -27,6 +27,14 @@ function TabIcon({ id }: { id: TabId }) {
           <circle cx="15" cy="12.5" r="1" fill="currentColor" stroke="none" />
           <circle cx="9" cy="16.5" r="1" fill="currentColor" stroke="none" />
           <circle cx="15" cy="16.5" r="1" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case "writeoffs":
+      return (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 4h6l1 2h3a1.5 1.5 0 0 1 1.5 1.5v11A2.5 2.5 0 0 1 18 21H6a2.5 2.5 0 0 1-2.5-2.5v-11A1.5 1.5 0 0 1 5 6h3l1-2Z" />
+          <path d="M9 12h6" />
+          <path d="M9 16h4" />
         </svg>
       );
     case "menu":
@@ -60,6 +68,7 @@ function TabIcon({ id }: { id: TabId }) {
 
 function AppShellInner() {
   const { lang, t, langTick } = useI18n();
+  const isRo = lang === "ro";
   const {
     loading,
     configured,
@@ -91,6 +100,7 @@ function AppShellInner() {
       const saved = localStorage.getItem("halva_tab");
       if (
         saved === "calc" ||
+        saved === "writeoffs" ||
         saved === "menu" ||
         saved === "shifts" ||
         saved === "transfers"
@@ -115,6 +125,8 @@ function AppShellInner() {
   }
 
   const selectTab = (id: TabId) => {
+    if (id === activeTab) return;
+    buzz();
     const prevIdx = TAB_ORDER.indexOf(activeTab);
     const nextIdx = TAB_ORDER.indexOf(id);
     setTabDir(nextIdx > prevIdx ? "right" : "left");
@@ -126,21 +138,15 @@ function AppShellInner() {
     }
   };
 
-  const tabItems = [
-    { id: "calc" as const, label: t.tabs.calc, icon: <TabIcon id="calc" /> },
-    { id: "menu" as const, label: t.tabs.menu, icon: <TabIcon id="menu" /> },
-    {
-      id: "shifts" as const,
-      label: t.tabs.shifts,
-      icon: <TabIcon id="shifts" />,
-    },
-    {
-      id: "transfers" as const,
-      label: t.tabs.transfers,
-      icon: <TabIcon id="transfers" />,
-    },
+  const tabItems: { id: TabId; label: string }[] = [
+    { id: "calc", label: isRo ? "Halva" : "Халва" },
+    { id: "writeoffs", label: isRo ? "Casări" : "Списания" },
+    { id: "menu", label: t.tabs.menu },
+    { id: "shifts", label: t.tabs.shifts },
+    { id: "transfers", label: isRo ? "Transfer" : "Перемещ." },
   ];
 
+  const activeIndex = Math.max(0, TAB_ORDER.indexOf(activeTab));
   const dirClass = tabDir ? ` panel-slide-${tabDir}` : "";
 
   return (
@@ -151,7 +157,7 @@ function AppShellInner() {
         <div className="import-banner ok">
           <span>
             ✓{" "}
-            {lang === "ro"
+            {isRo
               ? "Datele locale au fost salvate în cloud!"
               : "Старые локальные данные сохранены в облаке!"}
           </span>
@@ -162,24 +168,24 @@ function AppShellInner() {
         <div className="import-banner">
           <div className="import-info">
             <b>
-              {lang === "ro"
+              {isRo
                 ? "Ai date locale nesalvate"
                 : "Найдены локальные данные"}
             </b>
             <small>
               {[
                 localSummary.shiftsCount > 0
-                  ? lang === "ro"
+                  ? isRo
                     ? `${localSummary.shiftsCount} ture`
                     : `${localSummary.shiftsCount} смен`
                   : "",
                 localSummary.writeOffsCount > 0
-                  ? lang === "ro"
+                  ? isRo
                     ? `${localSummary.writeOffsCount} casări`
                     : `${localSummary.writeOffsCount} спис.`
                   : "",
                 localSummary.transfersCount > 0
-                  ? lang === "ro"
+                  ? isRo
                     ? `${localSummary.transfersCount} transf.`
                     : `${localSummary.transfersCount} перем.`
                   : "",
@@ -200,7 +206,7 @@ function AppShellInner() {
                 setImporting(false);
               }}
             >
-              {importing ? "…" : lang === "ro" ? "Salvează" : "Сохранить"}
+              {importing ? "…" : isRo ? "Salvează" : "Сохранить"}
             </button>
             <button
               type="button"
@@ -217,13 +223,39 @@ function AppShellInner() {
         </div>
       )}
 
-      <SegmentedControl
-        items={tabItems}
-        value={activeTab}
-        onChange={selectTab}
-        size="nav"
-        className="main-nav-seg"
-      />
+      {/* Floating iOS Liquid-Glass Tab Dock */}
+      <nav
+        className="ios-dock-nav"
+        role="tablist"
+        aria-label="Main navigation"
+        style={{ "--dock-count": tabItems.length } as React.CSSProperties}
+      >
+        <span
+          className="ios-dock-pill"
+          aria-hidden="true"
+          style={{
+            transform: `translate3d(${activeIndex * 100}%, 0, 0)`,
+          }}
+        />
+        {tabItems.map((item) => {
+          const isActive = item.id === activeTab;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              className={`ios-dock-btn${isActive ? " active" : ""}`}
+              onClick={() => selectTab(item.id)}
+            >
+              <span className="ios-dock-ico">
+                <TabIcon id={item.id} />
+              </span>
+              <span className="ios-dock-lbl">{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
       <div
         id="tab-calc"
@@ -232,6 +264,15 @@ function AppShellInner() {
         hidden={activeTab !== "calc"}
       >
         <CalculatorTab />
+      </div>
+
+      <div
+        id="tab-writeoffs"
+        className={`panel${activeTab === "writeoffs" ? dirClass : ""}`}
+        role="tabpanel"
+        hidden={activeTab !== "writeoffs"}
+      >
+        <GeneralWriteOffPanel />
       </div>
 
       <div
@@ -260,10 +301,6 @@ function AppShellInner() {
       >
         <TransfersTab />
       </div>
-
-      <footer key={activeTab} className="foot">
-        {t.footers[activeTab]}
-      </footer>
     </main>
   );
 }

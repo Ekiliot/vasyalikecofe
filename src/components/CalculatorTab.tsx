@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import GeneralWriteOffPanel from "./GeneralWriteOffPanel";
 import { Collapse, SegmentedControl } from "./ui/IosPrimitives";
 import { useCloud } from "@/lib/cloud";
 import { useI18n } from "@/lib/i18n";
@@ -24,7 +23,7 @@ interface WriteOffEntry {
   syrup: number;
 }
 
-type CalcMode = "writeoff" | "general" | "mix";
+type CalcMode = "writeoff" | "mix";
 type MixBasis = "halva" | "total";
 type SheetPanel = "history" | "norms" | "why" | null;
 
@@ -78,11 +77,7 @@ export default function CalculatorTab() {
       const savedGross = localStorage.getItem("halva_gross");
       if (savedGross) setGross(savedGross.replace(/\D/g, "").slice(0, 3));
       const savedMode = localStorage.getItem("halva_calc_mode");
-      if (
-        savedMode === "writeoff" ||
-        savedMode === "general" ||
-        savedMode === "mix"
-      ) {
+      if (savedMode === "writeoff" || savedMode === "mix") {
         setMode(savedMode);
       }
       const rawHistory = JSON.parse(
@@ -308,7 +303,6 @@ export default function CalculatorTab() {
       <SegmentedControl
         items={[
           { id: "writeoff", label: isRo ? "Halva" : "Халва" },
-          { id: "general", label: isRo ? "General" : "Обычное" },
           { id: "mix", label: t.calc.modeMix },
         ]}
         value={mode}
@@ -316,9 +310,7 @@ export default function CalculatorTab() {
         className="calc-top-seg"
       />
 
-      {mode === "general" ? (
-        <GeneralWriteOffPanel />
-      ) : mode === "writeoff" ? (
+      {mode === "writeoff" ? (
         <div className="subpanel-fade">
           {/* Ultra-Clean Centered Apple Cash-style Single Card */}
           <section className="card wo-hero-card">
@@ -517,9 +509,7 @@ export default function CalculatorTab() {
       )}
 
       {/* Minimal Pill Row for History / Norms / Formula */}
-      {mode !== "general" && (
-        <>
-          <div className="wo-util-pills">
+      <div className="wo-util-pills">
             <button
               type="button"
               className={`wo-util-pill${openPanel === "history" ? " active" : ""}`}
@@ -715,8 +705,6 @@ export default function CalculatorTab() {
               )}
             </section>
           </Collapse>
-        </>
-      )}
     </>
   );
 }

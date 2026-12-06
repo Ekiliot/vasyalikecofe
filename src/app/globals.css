@@ -6849,6 +6849,121 @@ main.lang-swap .foot {
   }
 }
 
+/* =================================================================
+   13. Floating iOS Liquid-Glass Tab Dock (5 Tabs)
+   ================================================================= */
+@keyframes dockIconHop {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  38% {
+    transform: translate3d(0, -3px, 0) scale(1.18) rotate(-5deg);
+  }
+  70% {
+    transform: translate3d(0, 1px, 0) scale(0.95) rotate(2deg);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ios-dock-nav {
+  position: sticky;
+  top: 8px;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: repeat(var(--dock-count, 5), minmax(0, 1fr));
+  margin: 2px 0 14px;
+  padding: 5px;
+  border-radius: 26px;
+  background: var(--surface-glass);
+  backdrop-filter: blur(26px) saturate(195%);
+  -webkit-backdrop-filter: blur(26px) saturate(195%);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.08);
+  user-select: none;
+}
+
+.ios-dock-pill {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 5px;
+  width: calc((100% - 10px) / var(--dock-count, 5));
+  border-radius: 21px;
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+  transition: transform 0.42s var(--spring);
+  will-change: transform;
+  pointer-events: none;
+}
+
+.ios-dock-btn {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 8px 2px 7px;
+  border-radius: 21px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  cursor: pointer;
+  transition: color 0.22s ease, transform 0.16s var(--spring-pop);
+}
+
+.ios-dock-btn:active {
+  transform: scale(0.9);
+}
+
+.ios-dock-btn.active {
+  color: var(--accent);
+}
+
+.ios-dock-ico {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.ios-dock-ico svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke-width 0.2s ease;
+}
+
+.ios-dock-btn.active .ios-dock-ico {
+  animation: dockIconHop 0.44s var(--spring-pop);
+}
+
+.ios-dock-btn.active .ios-dock-ico svg {
+  stroke-width: 2.15;
+}
+
+.ios-dock-lbl {
+  max-width: 100%;
+  font: 600 10.5px/1.1 var(--body);
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ios-dock-btn.active .ios-dock-lbl {
+  font-weight: 700;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
