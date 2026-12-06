@@ -5,6 +5,7 @@ import FlappyCup from "./FlappyCup";
 import { useCloud } from "@/lib/cloud";
 import { DayPeriod, getDayPeriod, getGreetingText } from "@/lib/greeting";
 import { useI18n } from "@/lib/i18n";
+import { localizeName } from "@/lib/nameI18n";
 import { buzz } from "@/lib/utils";
 
 const LETTERS = ["l", "i", "k", "e"];
@@ -147,8 +148,12 @@ export default function BrandHeader() {
                   {period && <PeriodIcon period={period} />}
                   <span>
                     {period
-                      ? getGreetingText(period, lang, bundle.barista.name)
-                      : bundle.barista.name}
+                      ? getGreetingText(
+                          period,
+                          lang,
+                          localizeName(bundle.barista.name, lang)
+                        )
+                      : localizeName(bundle.barista.name, lang)}
                   </span>
                 </span>
                 <button

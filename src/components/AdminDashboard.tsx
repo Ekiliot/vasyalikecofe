@@ -7,6 +7,7 @@ import DatePicker from "./DatePicker";
 import { LOCATIONS } from "@/data/locations";
 import { fuzzyScore } from "@/lib/fuzzy";
 import { I18nProvider, useI18n } from "@/lib/i18n";
+import { localizeName } from "@/lib/nameI18n";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { buzz, fmt, money, ymd } from "@/lib/utils";
 
@@ -125,6 +126,10 @@ function AdminDashboardInner() {
   const isRo = lang === "ro";
   const cur = t.shifts.currency;
   const fmtMoney = (n: number) => money(n, cur);
+  const fmtName = useCallback(
+    (name: string) => localizeName(name, lang),
+    [lang]
+  );
 
   const [date, setDate] = useState<string>("");
   const [tab, setTab] = useState<AdminTab>("cash");
@@ -352,9 +357,15 @@ function AdminDashboardInner() {
         return false;
       }
       if (!searchQ.trim()) return true;
-      return fuzzyScore(searchQ, [w.location, w.baristaName]) !== null;
+      return (
+        fuzzyScore(searchQ, [
+          w.location,
+          w.baristaName,
+          fmtName(w.baristaName),
+        ]) !== null
+      );
     });
-  }, [data, activeDistrict, scopedSpotSet, searchQ]);
+  }, [data, activeDistrict, scopedSpotSet, searchQ, fmtName]);
 
   const filteredGeneralWriteOffs = useMemo(() => {
     return (data?.generalWriteOffs || []).filter((g) => {
@@ -370,12 +381,13 @@ function AdminDashboardInner() {
         fuzzyScore(searchQ, [
           g.location,
           g.baristaName,
+          fmtName(g.baristaName),
           g.reason,
           ...g.items.map((i) => i.name),
         ]) !== null
       );
     });
-  }, [data, activeDistrict, scopedSpotSet, searchQ]);
+  }, [data, activeDistrict, scopedSpotSet, searchQ, fmtName]);
 
   const visibleActiveBaristas = useMemo(() => {
     if (!activeDistrict || !baristaScopeOnlyDistrict) return activeBaristas;
@@ -412,11 +424,12 @@ function AdminDashboardInner() {
           tr.from,
           tr.to,
           tr.baristaName,
+          fmtName(tr.baristaName),
           ...tr.items.map((i) => i.name),
         ]) !== null
       );
     });
-  }, [data, activeDistrict, scopedSpotSet, searchQ]);
+  }, [data, activeDistrict, scopedSpotSet, searchQ, fmtName]);
 
   // District editor helpers
   const openNewDistrict = () => {
@@ -539,8 +552,8 @@ function AdminDashboardInner() {
         setBMsg({
           kind: "ok",
           text: isRo
-            ? `${b.name} confirmat`
-            : `${b.name} — доступ открыт`,
+            ? `${fmtName(b.name)} confirmat`
+            : `${fmtName(b.name)} — доступ открыт`,
         });
       }
     } finally {
@@ -571,8 +584,8 @@ function AdminDashboardInner() {
         setBMsg({
           kind: "ok",
           text: isRo
-            ? `Cererea lui ${b.name} respinsă`
-            : `Заявка ${b.name} отклонена`,
+            ? `Cererea lui ${fmtName(b.name)} respinsă`
+            : `Заявка ${fmtName(b.name)} отклонена`,
         });
       }
     } finally {
@@ -651,7 +664,9 @@ function AdminDashboardInner() {
         );
         setBMsg({
           kind: "ok",
-          text: isRo ? `${b.name} șters` : `${b.name} удалён`,
+          text: isRo
+            ? `${fmtName(b.name)} șters`
+            : `${fmtName(b.name)} удалён`,
         });
       }
     } finally {
@@ -1248,7 +1263,9 @@ function AdminDashboardInner() {
                         <span className="adm-crow-info">
                           <b>{row.loc}</b>
                           {row.baristas.length > 0 && (
-                            <small>{row.baristas.join(", ")}</small>
+                            <small>
+                              {row.baristas.map(fmtName).join(", ")}
+                            </small>
                           )}
                         </span>
                         <span className="adm-crow-val">
@@ -1377,7 +1394,9 @@ function AdminDashboardInner() {
                             {formatTime(g.createdAt)}
                           </span>
                         </div>
-                        <div className="tr-hist-date">{g.baristaName}</div>
+                        <div className="tr-hist-date">
+                          {fmtName(g.baristaName)}
+                        </div>
                         <div className="tr-tags">
                           {g.items.map((it, i) => (
                             <span key={i} className="tr-tag">
@@ -1410,7 +1429,8 @@ function AdminDashboardInner() {
                             </span>
                           </div>
                           <span className="calc-hmeta">
-                            {w.baristaName} · {fmt(w.net)} {t.calc.unitG} (
+                            {fmtName(w.baristaName)} · {fmt(w.net)}{" "}
+                            {t.calc.unitG} (
                             {fmt(w.preps)} {t.calc.prepsShort}) ·{" "}
                             {formatTime(w.createdAt)}
                           </span>
@@ -1475,7 +1495,9 @@ function AdminDashboardInner() {
                           {formatTime(rec.createdAt)}
                         </span>
                       </div>
-                      <div className="tr-hist-date">{rec.baristaName}</div>
+                      <div className="tr-hist-date">
+                        {fmtName(rec.baristaName)}
+                      </div>
                       <div className="tr-tags">
                         {rec.items.map((it, i) => (
                           <span key={i} className="tr-tag">
@@ -1526,7 +1548,7 @@ function AdminDashboardInner() {
                           }`}
                         >
                           <div className="adm-b-info">
-                            <b>{b.name}</b>
+                            <b>{fmtName(b.name)}</b>
                             <small>
                               {formatCreatedShort(
                                 b.created_at,
@@ -1667,7 +1689,7 @@ function AdminDashboardInner() {
                         >
                           <div className="adm-b-row">
                             <div className="adm-b-info">
-                              <b>{b.name}</b>
+                              <b>{fmtName(b.name)}</b>
                               <div className="adm-b-meta">
                                 {mainSpot ? (
                                   <span className="adm-spot-pill">
@@ -1769,8 +1791,8 @@ function AdminDashboardInner() {
                             <div className="adm-del-drawer">
                               <span>
                                 {isRo
-                                  ? `Ștergi contul lui ${b.name}?`
-                                  : `Удалить баристу ${b.name}?`}
+                                  ? `Ștergi contul lui ${fmtName(b.name)}?`
+                                  : `Удалить баристу ${fmtName(b.name)}?`}
                               </span>
                               <div className="adm-del-acts">
                                 <button
@@ -1835,7 +1857,7 @@ function AdminDashboardInner() {
                             }`}
                           >
                             <div className="adm-b-info">
-                              <b>{b.name}</b>
+                              <b>{fmtName(b.name)}</b>
                               <small>{mainSpot || "—"}</small>
                             </div>
                             <div className="adm-b-acts">

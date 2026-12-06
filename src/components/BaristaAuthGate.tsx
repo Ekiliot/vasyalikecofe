@@ -11,6 +11,7 @@ import {
 } from "@/lib/cloud";
 import { DayPeriod, getDayPeriod, getGreetingText } from "@/lib/greeting";
 import { useI18n } from "@/lib/i18n";
+import { localizeName } from "@/lib/nameI18n";
 import { buzz } from "@/lib/utils";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
@@ -328,7 +329,9 @@ export default function BaristaAuthGate() {
               </div>
 
               {pending.name && (
-                <span className="pin-modal-user">{pending.name}</span>
+                <span className="pin-modal-user">
+                  {localizeName(pending.name, lang)}
+                </span>
               )}
 
               <h2 id="pending-modal-title" className="pin-pending-title">
