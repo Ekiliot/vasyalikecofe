@@ -20,6 +20,28 @@ type AdminTab = "cash" | "writeoffs" | "transfers" | "baristas";
 type CashFilter = "all" | "submitted" | "missing";
 type WriteOffKindFilter = "all" | "general" | "halva";
 
+interface CopyReportConfig {
+  showHeader: boolean;
+  showSpots: boolean;
+  showSpotSplit: boolean;
+  showBarista: boolean;
+  showTotalCash: boolean;
+  showTotalCard: boolean;
+  showTotalAll: boolean;
+  showCurrency: boolean;
+}
+
+const DEFAULT_COPY_CFG: CopyReportConfig = {
+  showHeader: true,
+  showSpots: true,
+  showSpotSplit: true,
+  showBarista: false,
+  showTotalCash: true,
+  showTotalCard: true,
+  showTotalAll: true,
+  showCurrency: true,
+};
+
 interface District {
   id: string;
   owner_id: string | null;
@@ -158,7 +180,9 @@ function AdminDashboardInner() {
   const [selectedSpots, setSelectedSpots] = useState<Record<string, boolean>>(
     {}
   );
-  const [copiedMode, setCopiedMode] = useState<"full" | "sum" | null>(null);
+  const [copySheetOpen, setCopySheetOpen] = useState(false);
+  const [copyCfg, setCopyCfg] = useState<CopyReportConfig>(DEFAULT_COPY_CFG);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [searchQ, setSearchQ] = useState("");
@@ -187,6 +211,12 @@ function AdminDashboardInner() {
     try {
       const savedDist = localStorage.getItem("admin_district_id");
       if (savedDist) setDistrictId(savedDist);
+      const savedCfg = JSON.parse(
+        localStorage.getItem("admin_copy_cfg_v1") || "null"
+      );
+      if (savedCfg && typeof savedCfg === "object") {
+        setCopyCfg({ ...DEFAULT_COPY_CFG, ...savedCfg });
+      }
     } catch {
       // Ignore
     }
@@ -337,50 +367,111 @@ function AdminDashboardInner() {
     [checkedRows]
   );
 
-  const formatShortDate = (dStr: string) => {
-    const parts = dStr.split("-").map(Number);
-    if (parts.length !== 3) return dStr;
-    return `${parts[2]} ${t.shifts.monthsShort[parts[1] - 1]}`;
+  const formatShortDate = useCallback(
+    (dStr: string) => {
+      const parts = dStr.split("-").map(Number);
+      if (parts.length !== 3) return dStr;
+      return `${parts[2]} ${t.shifts.monthsShort[parts[1] - 1]}`;
+    },
+    [t.shifts.monthsShort]
+  );
+
+  const toggleCopyCfg = (key: keyof CopyReportConfig) => {
+    buzz();
+    setCopyCfg((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try {
+        localStorage.setItem("admin_copy_cfg_v1", JSON.stringify(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
   };
 
-  const copyReport = (mode: "full" | "sum") => {
-    if (checkedRows.length === 0) return;
-    buzz();
-    let text = "";
-    if (mode === "sum") {
-      text = fmtMoney(selectedTotal);
-    } else {
+  const fmtCopyAmt = useCallback(
+    (n: number) => (copyCfg.showCurrency ? money(n, cur) : fmt(n)),
+    [copyCfg.showCurrency, cur]
+  );
+
+  const previewReportText = useMemo(() => {
+    if (checkedRows.length === 0) return "";
+    const parts: string[] = [];
+
+    if (copyCfg.showHeader) {
       const distLabel = activeDistrict ? ` (${activeDistrict.name})` : "";
-      const header = isRo
-        ? `Case pentru ${formatShortDate(date)}${distLabel}:`
-        : `Кассы за ${formatShortDate(date)}${distLabel}:`;
+      parts.push(
+        isRo
+          ? `Case pentru ${formatShortDate(date)}${distLabel}:`
+          : `Кассы за ${formatShortDate(date)}${distLabel}:`
+      );
+    }
+
+    if (copyCfg.showSpots) {
       const lines = checkedRows.map((r) => {
-        if (r.card > 0) {
+        const bStr =
+          copyCfg.showBarista && r.baristas.length > 0
+            ? ` [${r.baristas.map(fmtName).join(", ")}]`
+            : "";
+        if (copyCfg.showSpotSplit && (r.card > 0 || r.cash > 0)) {
           const split = isRo
             ? `num. ${fmt(r.cash)} / card ${fmt(r.card)}`
             : `нал ${fmt(r.cash)} / карта ${fmt(r.card)}`;
-          return `• ${r.loc} — ${fmtMoney(r.total)} (${split})`;
+          return `• ${r.loc}${bStr} — ${fmtCopyAmt(r.total)} (${split})`;
         }
-        return `• ${r.loc} — ${fmtMoney(r.total)}`;
+        return `• ${r.loc}${bStr} — ${fmtCopyAmt(r.total)}`;
       });
-      const footer = isRo
-        ? `Total (${checkedRows.length}): ${fmtMoney(selectedTotal)}`
-        : `Итого (${checkedRows.length}): ${fmtMoney(selectedTotal)}`;
-      const splitFooter =
-        selectedCardTotal > 0
-          ? isRo
-            ? `\nNumerar: ${fmtMoney(selectedCashTotal)} · Card: ${fmtMoney(selectedCardTotal)}`
-            : `\nНаличные: ${fmtMoney(selectedCashTotal)} · Карта: ${fmtMoney(selectedCardTotal)}`
-          : "";
-      text = `${header}\n${lines.join("\n")}\n——————————\n${footer}${splitFooter}`;
+      parts.push(lines.join("\n"));
     }
 
+    const summaryLines: string[] = [];
+    if (copyCfg.showTotalCash) {
+      summaryLines.push(
+        `${isRo ? "Numerar" : "Наличные"}: ${fmtCopyAmt(selectedCashTotal)}`
+      );
+    }
+    if (copyCfg.showTotalCard) {
+      summaryLines.push(
+        `${isRo ? "Card" : "Карта"}: ${fmtCopyAmt(selectedCardTotal)}`
+      );
+    }
+    if (copyCfg.showTotalAll) {
+      summaryLines.push(
+        `${isRo ? "Total" : "Итого"} (${checkedRows.length}): ${fmtCopyAmt(selectedTotal)}`
+      );
+    }
+
+    if (summaryLines.length > 0) {
+      if (copyCfg.showSpots) {
+        parts.push("——————————");
+      }
+      parts.push(summaryLines.join("\n"));
+    }
+
+    return parts.join("\n");
+  }, [
+    checkedRows,
+    copyCfg,
+    activeDistrict,
+    isRo,
+    date,
+    formatShortDate,
+    fmtName,
+    fmtCopyAmt,
+    selectedCashTotal,
+    selectedCardTotal,
+    selectedTotal,
+  ]);
+
+  const copyPlainText = (text: string, key: string) => {
+    if (!text) return;
+    buzz();
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).catch(() => {});
     }
-    setCopiedMode(mode);
+    setCopiedKey(key);
     if (copyTimer.current) clearTimeout(copyTimer.current);
-    copyTimer.current = setTimeout(() => setCopiedMode(null), 1600);
+    copyTimer.current = setTimeout(() => setCopiedKey(null), 1600);
   };
 
   const scopedSpotSet = useMemo(() => new Set(scopedSpots), [scopedSpots]);
@@ -988,76 +1079,103 @@ function AdminDashboardInner() {
       ) : (
         <div className={`adm-body${loading ? " syncing" : ""}`}>
           {tab === "cash" && (
-            <section className={`card adm-panel${dirClass}`}>
-              <div className="ios-wallet-hero">
-                <div className="ios-wallet-top">
-                  <span className="ios-wallet-lbl">
-                    {isRo ? "Total selectat" : "Итого выбрано"}
+            <section className={`card adm-panel adm-min-card${dirClass}`}>
+              {/* Minimalist 3-Metric Summary (Наличные · Карта · Итого) */}
+              <div className="adm-hero-v2">
+                <div className="adm-hero-top">
+                  <span className="adm-hero-cap">
+                    {isRo ? "Predat" : "Сдали"}:{" "}
+                    <b>
+                      {submittedCount} / {scopedSpots.length}
+                    </b>
                   </span>
-                  <b className="ios-wallet-val">{fmtMoney(selectedTotal)}</b>
+                  <span className="adm-hero-pct">{submittedPct}%</span>
                 </div>
 
                 <div className="adm-hero-prog" aria-hidden="true">
                   <span style={{ width: `${submittedPct}%` }} />
                 </div>
 
-                <div className="ios-wallet-pills">
-                  <span className="ios-wpill">
-                    {isRo ? "Predat" : "Сдали"}: {submittedCount} /{" "}
-                    {scopedSpots.length}
-                  </span>
-                  {selectedTotal > 0 && (
-                    <span className="ios-wpill cash">
-                      {isRo ? "Num." : "Нал"}: {fmtMoney(selectedCashTotal)}
+                <div className="adm-tri-grid">
+                  <button
+                    type="button"
+                    className={`adm-tri-tile cash${
+                      copiedKey === "tile-cash" ? " copied" : ""
+                    }`}
+                    disabled={checkedRows.length === 0}
+                    onClick={() =>
+                      copyPlainText(fmtCopyAmt(selectedCashTotal), "tile-cash")
+                    }
+                  >
+                    <span className="adm-tri-lbl">
+                      {isRo ? "Numerar" : "Наличные"}
                     </span>
-                  )}
-                  {selectedCardTotal > 0 && (
-                    <span className="ios-wpill card">
-                      {isRo ? "Card" : "Карта"}: {fmtMoney(selectedCardTotal)}
-                    </span>
-                  )}
-                </div>
-              </div>
+                    <b key={selectedCashTotal} className="adm-tri-val">
+                      {copiedKey === "tile-cash"
+                        ? "✓"
+                        : fmtMoney(selectedCashTotal)}
+                    </b>
+                  </button>
 
-              <div className="adm-copy-row">
+                  <button
+                    type="button"
+                    className={`adm-tri-tile card${
+                      copiedKey === "tile-card" ? " copied" : ""
+                    }`}
+                    disabled={checkedRows.length === 0}
+                    onClick={() =>
+                      copyPlainText(fmtCopyAmt(selectedCardTotal), "tile-card")
+                    }
+                  >
+                    <span className="adm-tri-lbl">
+                      {isRo ? "Card" : "Карта"}
+                    </span>
+                    <b key={selectedCardTotal} className="adm-tri-val">
+                      {copiedKey === "tile-card"
+                        ? "✓"
+                        : fmtMoney(selectedCardTotal)}
+                    </b>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`adm-tri-tile total${
+                      copiedKey === "tile-total" ? " copied" : ""
+                    }`}
+                    disabled={checkedRows.length === 0}
+                    onClick={() =>
+                      copyPlainText(fmtCopyAmt(selectedTotal), "tile-total")
+                    }
+                  >
+                    <span className="adm-tri-lbl">
+                      {isRo ? "Total" : "Итого"}
+                    </span>
+                    <b key={selectedTotal} className="adm-tri-val">
+                      {copiedKey === "tile-total"
+                        ? "✓"
+                        : fmtMoney(selectedTotal)}
+                    </b>
+                  </button>
+                </div>
+
                 <button
                   type="button"
-                  className={`adm-copy-main${
-                    copiedMode === "full" ? " saved" : ""
-                  }`}
+                  className="wo-pill-cta adm-copy-trigger"
                   disabled={checkedRows.length === 0}
-                  onClick={() => copyReport("full")}
+                  onClick={() => {
+                    buzz();
+                    setCopySheetOpen(true);
+                  }}
                 >
-                  {copiedMode === "full" ? (
-                    <>
-                      <span>✓</span>
-                      <span>{isRo ? "Copiat" : "Скопировано"}</span>
-                    </>
-                  ) : (
-                    <>
-                      <svg className="tr-ico" viewBox="0 0 24 24">
-                        <rect x="9" y="9" width="11" height="11" rx="2" />
-                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                      </svg>
-                      <span>
-                        {isRo ? "Copiază raport" : "Скопировать отчёт"}
-                      </span>
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className={`adm-copy-sec${
-                    copiedMode === "sum" ? " copied" : ""
-                  }`}
-                  disabled={checkedRows.length === 0}
-                  onClick={() => copyReport("sum")}
-                >
-                  {copiedMode === "sum"
-                    ? "✓"
-                    : isRo
-                      ? "Doar suma"
-                      : "Только сумму"}
+                  <svg className="tr-ico" viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="9" y="9" width="11" height="11" rx="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                  <span>
+                    {isRo
+                      ? `Copiază (${checkedRows.length})…`
+                      : `Скопировать (${checkedRows.length})…`}
+                  </span>
                 </button>
               </div>
 
@@ -1115,16 +1233,22 @@ function AdminDashboardInner() {
               </div>
 
               {visibleCashRows.length > 0 ? (
-                <div className="adm-cash-list">
-                  {visibleCashRows.map((row) => {
+                <div
+                  key={`${date}-${districtId}-${cashFilter}`}
+                  className="adm-cash-list"
+                >
+                  {visibleCashRows.map((row, idx) => {
                     const checked = Boolean(selectedSpots[row.loc]);
                     return (
                       <button
                         key={row.loc}
                         type="button"
-                        className={`adm-cash-row${checked ? " checked" : ""}${
-                          row.total === 0 ? " missing" : ""
-                        }`}
+                        style={
+                          { "--i": Math.min(idx, 12) } as React.CSSProperties
+                        }
+                        className={`adm-cash-row adm-stagger${
+                          checked ? " checked" : ""
+                        }${row.total === 0 ? " missing" : ""}`}
                         onClick={() => {
                           buzz();
                           setSelectedSpots((prev) => ({
@@ -1239,8 +1363,14 @@ function AdminDashboardInner() {
               {(woFilter === "all" || woFilter === "general") &&
                 filteredGeneralWriteOffs.length > 0 && (
                   <div className="tr-hist-cards">
-                    {filteredGeneralWriteOffs.map((g) => (
-                      <article key={g.id} className="tr-hist-card adm-gwo-card">
+                    {filteredGeneralWriteOffs.map((g, idx) => (
+                      <article
+                        key={g.id}
+                        className="tr-hist-item adm-gwo-card"
+                        style={
+                          { "--i": Math.min(idx, 10) } as React.CSSProperties
+                        }
+                      >
                         <div className="tr-hist-top">
                           <div className="tr-hist-route">
                             <span className="tr-spot-chip from">
@@ -1329,8 +1459,14 @@ function AdminDashboardInner() {
 
               {filteredTransfers.length > 0 ? (
                 <div className="tr-hist-cards">
-                  {filteredTransfers.map((rec) => (
-                    <article key={rec.id} className="tr-hist-card">
+                  {filteredTransfers.map((rec, idx) => (
+                    <article
+                      key={rec.id}
+                      className="tr-hist-item"
+                      style={
+                        { "--i": Math.min(idx, 10) } as React.CSSProperties
+                      }
+                    >
                       <div className="tr-hist-top">
                         <div className="tr-hist-route">
                           <span className="tr-spot-chip from">{rec.from}</span>
@@ -1840,6 +1976,216 @@ function AdminDashboardInner() {
             {isRo ? "Șterge zona" : "Удалить район"}
           </button>
         )}
+      </BottomSheet>
+
+      {/* Customizable Report Copy Configurator BottomSheet */}
+      <BottomSheet
+        open={copySheetOpen}
+        onClose={() => setCopySheetOpen(false)}
+        ariaLabel={isRo ? "Copiere raport" : "Копирование отчёта"}
+        className="adm-copy-sheet"
+      >
+        <div className="adm-cs-head">
+          <strong>
+            {isRo ? "Configurare copiere" : "Настройка копирования"}
+          </strong>
+          <button
+            type="button"
+            className="ios-pill-ghost"
+            onClick={() => setCopySheetOpen(false)}
+          >
+            {t.picker.done}
+          </button>
+        </div>
+
+        {/* 1-Tap Quick Copy Pills for the 3 Totals */}
+        <div className="adm-cs-quick">
+          <button
+            type="button"
+            className={`adm-cs-qpill${copiedKey === "q-cash" ? " copied" : ""}`}
+            onClick={() =>
+              copyPlainText(
+                `${isRo ? "Numerar" : "Наличные"}: ${fmtCopyAmt(selectedCashTotal)}`,
+                "q-cash"
+              )
+            }
+          >
+            <span>{isRo ? "Numerar" : "Наличные"}</span>
+            <b>
+              {copiedKey === "q-cash" ? "✓" : fmtCopyAmt(selectedCashTotal)}
+            </b>
+          </button>
+
+          <button
+            type="button"
+            className={`adm-cs-qpill${copiedKey === "q-card" ? " copied" : ""}`}
+            onClick={() =>
+              copyPlainText(
+                `${isRo ? "Card" : "Карта"}: ${fmtCopyAmt(selectedCardTotal)}`,
+                "q-card"
+              )
+            }
+          >
+            <span>{isRo ? "Card" : "Карта"}</span>
+            <b>
+              {copiedKey === "q-card" ? "✓" : fmtCopyAmt(selectedCardTotal)}
+            </b>
+          </button>
+
+          <button
+            type="button"
+            className={`adm-cs-qpill${copiedKey === "q-total" ? " copied" : ""}`}
+            onClick={() =>
+              copyPlainText(
+                `${isRo ? "Total" : "Итого"}: ${fmtCopyAmt(selectedTotal)}`,
+                "q-total"
+              )
+            }
+          >
+            <span>{isRo ? "Total" : "Итого"}</span>
+            <b>{copiedKey === "q-total" ? "✓" : fmtCopyAmt(selectedTotal)}</b>
+          </button>
+
+          <button
+            type="button"
+            className={`adm-cs-qpill accent${
+              copiedKey === "q-trio" ? " copied" : ""
+            }`}
+            onClick={() =>
+              copyPlainText(
+                [
+                  `${isRo ? "Numerar" : "Наличные"}: ${fmtCopyAmt(selectedCashTotal)}`,
+                  `${isRo ? "Card" : "Карта"}: ${fmtCopyAmt(selectedCardTotal)}`,
+                  `${isRo ? "Total" : "Итого"}: ${fmtCopyAmt(selectedTotal)}`,
+                ].join("\n"),
+                "q-trio"
+              )
+            }
+          >
+            <span>{isRo ? "Toate 3" : "Все 3 итога"}</span>
+            <b>{copiedKey === "q-trio" ? "✓" : "⎘"}</b>
+          </button>
+        </div>
+
+        {/* Toggle Pills: What to include */}
+        <div className="adm-cs-sec">
+          <span className="adm-cs-lbl">
+            {isRo ? "Totale generale (toate punctele)" : "Общие итоги (все точки)"}
+          </span>
+          <div className="adm-cs-pills">
+            <button
+              type="button"
+              className={`adm-cs-toggle${copyCfg.showTotalCash ? " on" : ""}`}
+              aria-pressed={copyCfg.showTotalCash}
+              onClick={() => toggleCopyCfg("showTotalCash")}
+            >
+              <span>{isRo ? "Numerar" : "Наличные"}</span>
+              <i>{copyCfg.showTotalCash ? "✓" : "+"}</i>
+            </button>
+            <button
+              type="button"
+              className={`adm-cs-toggle${copyCfg.showTotalCard ? " on" : ""}`}
+              aria-pressed={copyCfg.showTotalCard}
+              onClick={() => toggleCopyCfg("showTotalCard")}
+            >
+              <span>{isRo ? "Card" : "Карта"}</span>
+              <i>{copyCfg.showTotalCard ? "✓" : "+"}</i>
+            </button>
+            <button
+              type="button"
+              className={`adm-cs-toggle${copyCfg.showTotalAll ? " on" : ""}`}
+              aria-pressed={copyCfg.showTotalAll}
+              onClick={() => toggleCopyCfg("showTotalAll")}
+            >
+              <span>{isRo ? "Total" : "Итого"}</span>
+              <i>{copyCfg.showTotalAll ? "✓" : "+"}</i>
+            </button>
+          </div>
+        </div>
+
+        <div className="adm-cs-sec">
+          <span className="adm-cs-lbl">
+            {isRo ? "Detalii raport" : "Детали отчёта"}
+          </span>
+          <div className="adm-cs-pills">
+            <button
+              type="button"
+              className={`adm-cs-toggle${copyCfg.showHeader ? " on" : ""}`}
+              aria-pressed={copyCfg.showHeader}
+              onClick={() => toggleCopyCfg("showHeader")}
+            >
+              <span>{isRo ? "Dată / Zonă" : "Дата и район"}</span>
+              <i>{copyCfg.showHeader ? "✓" : "+"}</i>
+            </button>
+            <button
+              type="button"
+              className={`adm-cs-toggle${copyCfg.showSpots ? " on" : ""}`}
+              aria-pressed={copyCfg.showSpots}
+              onClick={() => toggleCopyCfg("showSpots")}
+            >
+              <span>{isRo ? "Lista puncte" : "По точкам"}</span>
+              <i>{copyCfg.showSpots ? "✓" : "+"}</i>
+            </button>
+            {copyCfg.showSpots && (
+              <>
+                <button
+                  type="button"
+                  className={`adm-cs-toggle${copyCfg.showSpotSplit ? " on" : ""}`}
+                  aria-pressed={copyCfg.showSpotSplit}
+                  onClick={() => toggleCopyCfg("showSpotSplit")}
+                >
+                  <span>{isRo ? "Num./Card pe punct" : "Нал/Карта точек"}</span>
+                  <i>{copyCfg.showSpotSplit ? "✓" : "+"}</i>
+                </button>
+                <button
+                  type="button"
+                  className={`adm-cs-toggle${copyCfg.showBarista ? " on" : ""}`}
+                  aria-pressed={copyCfg.showBarista}
+                  onClick={() => toggleCopyCfg("showBarista")}
+                >
+                  <span>{isRo ? "Barista" : "Бариста"}</span>
+                  <i>{copyCfg.showBarista ? "✓" : "+"}</i>
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className={`adm-cs-toggle${copyCfg.showCurrency ? " on" : ""}`}
+              aria-pressed={copyCfg.showCurrency}
+              onClick={() => toggleCopyCfg("showCurrency")}
+            >
+              <span>{isRo ? `Monedă (${cur})` : `Валюта (${cur})`}</span>
+              <i>{copyCfg.showCurrency ? "✓" : "+"}</i>
+            </button>
+          </div>
+        </div>
+
+        {/* Live Preview */}
+        <div className="adm-cs-preview">
+          <pre>
+            {previewReportText ||
+              (isRo
+                ? "Selectează cel puțin un bloc…"
+                : "Выбери хотя бы один пункт…")}
+          </pre>
+        </div>
+
+        <button
+          type="button"
+          className={`wo-pill-cta adm-cs-submit${
+            copiedKey === "custom-report" ? " saved" : ""
+          }`}
+          disabled={!previewReportText}
+          onClick={() => copyPlainText(previewReportText, "custom-report")}
+        >
+          {copiedKey === "custom-report"
+            ? isRo
+              ? "✓ Copiat"
+              : "✓ Скопировано"
+            : isRo
+              ? "Copiază raportul"
+              : "Скопировать отчёт"}
+        </button>
       </BottomSheet>
     </main>
   );
