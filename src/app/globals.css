@@ -3823,6 +3823,17 @@ summary .sum {
   cursor: default;
 }
 
+.pin-admin-link {
+  display: block;
+  margin-top: 18px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  opacity: 0.8;
+}
+
 .sub-user {
   display: inline-flex;
   align-items: center;

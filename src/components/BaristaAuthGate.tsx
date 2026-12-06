@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useCloud } from "@/lib/cloud";
 import { useI18n } from "@/lib/i18n";
 import { buzz } from "@/lib/utils";
@@ -243,6 +244,10 @@ export default function BaristaAuthGate() {
           </button>
         </div>
       </section>
+
+      <Link href="/admin/login" className="pin-admin-link">
+        {isRo ? "Intrare manager" : "Вход для менеджера"}
+      </Link>
     </main>
   );
 }
