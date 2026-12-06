@@ -44,11 +44,9 @@ export default function BrandHeader() {
   const { lang, setLang, t } = useI18n();
   const { authenticated, bundle, logout, syncCloud } = useCloud();
   const [intro, setIntro] = useState(true);
-  const [liked, setLiked] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
   const [period, setPeriod] = useState<DayPeriod | null>(null);
   const markRef = useRef<HTMLDivElement>(null);
-  const thumbRef = useRef<HTMLButtonElement>(null);
   const hopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressed = useRef(false);
@@ -100,22 +98,6 @@ export default function BrandHeader() {
       longPressed.current = false;
       return;
     }
-    triggerHop();
-  };
-
-  const handleThumbClick = () => {
-    if (longPressed.current) {
-      longPressed.current = false;
-      return;
-    }
-    setLiked((prev) => !prev);
-    const el = thumbRef.current;
-    if (el) {
-      el.classList.remove("thump");
-      void el.offsetWidth;
-      el.classList.add("thump");
-    }
-    buzz();
     triggerHop();
   };
 
@@ -216,24 +198,6 @@ export default function BrandHeader() {
               RO
             </button>
           </div>
-
-          <button
-            ref={thumbRef}
-            className="thumb"
-            type="button"
-            aria-pressed={liked}
-            aria-label={t.likeAria}
-            onClick={handleThumbClick}
-            onPointerDown={startHold}
-            onPointerUp={cancelHold}
-            onPointerLeave={cancelHold}
-            onPointerCancel={cancelHold}
-            onContextMenu={(e) => e.preventDefault()}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z" />
-            </svg>
-          </button>
         </div>
       </header>
 
