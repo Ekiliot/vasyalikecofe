@@ -763,12 +763,16 @@ main.lang-swap .foot {
 }
 
 .ios-pill-ghost {
-  padding: 4px 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 35px;
+  padding: 0 14px;
   border-radius: 999px;
   border: 0;
   background: var(--fill);
-  color: var(--muted);
-  font: 600 12px/1.2 var(--body);
+  color: var(--ink);
+  font: 700 13px/1 var(--body);
   cursor: pointer;
   transition: background 0.16s, color 0.16s, transform 0.14s var(--spring-pop);
 }
@@ -5994,15 +5998,18 @@ main.lang-swap .foot {
 .adm-tri-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
   gap: 7px;
 }
 
 .adm-tri-tile {
+  margin: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 5px;
+  min-height: 62px;
   padding: 11px 6px;
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -6027,7 +6034,7 @@ main.lang-swap .foot {
   border-color: rgba(52, 199, 89, 0.26);
 }
 
-.adm-tri-tile.card {
+.adm-tri-tile.pay-card {
   border-color: rgba(10, 132, 255, 0.26);
 }
 
@@ -6053,7 +6060,7 @@ main.lang-swap .foot {
   color: var(--ok);
 }
 
-.adm-tri-tile.card .adm-tri-lbl {
+.adm-tri-tile.pay-card .adm-tri-lbl {
   color: #0a84ff;
 }
 

@@ -1299,7 +1299,7 @@ function AdminDashboardInner() {
 
                   <button
                     type="button"
-                    className={`adm-tri-tile card${
+                    className={`adm-tri-tile pay-card${
                       copiedKey === "tile-card" ? " copied" : ""
                     }`}
                     disabled={checkedRows.length === 0}
