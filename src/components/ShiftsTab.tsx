@@ -346,9 +346,7 @@ export default function ShiftsTab() {
               ? t.shifts.netIncome
               : t.shifts.monthIncome}
           </span>
-          <b key={finalTotal} className="sh-income-val">
-            {fmtMoney(finalTotal)}
-          </b>
+          <b className="sh-income-val">{fmtMoney(finalTotal)}</b>
 
           <div className="sh-hero-pills">
             <span className="sh-hpill">
@@ -916,9 +914,7 @@ export default function ShiftsTab() {
                 <div className="sh-day-tot sh-day-tot-v2">
                   <div className="sh-day-tot-top">
                     <span>{t.shifts.forShift}</span>
-                    <b key={dayRate + dayShare} className="sh-day-val-pop">
-                      {fmtMoney(dayRate + dayShare)}
-                    </b>
+                    <b>{fmtMoney(dayRate + dayShare)}</b>
                   </div>
                   <p className="sh-day-tot-sub">
                     {t.shifts.shiftMeta(

@@ -6331,7 +6331,6 @@ main.lang-swap .foot {
   letter-spacing: -0.035em;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
-  animation: recBadgePop 0.3s var(--spring-pop) both;
 }
 
 .sh-hero-pills {
@@ -6475,10 +6474,6 @@ main.lang-swap .foot {
 .sh-day-tot-v2 {
   border-radius: 18px;
   padding: 12px 14px;
-}
-
-.sh-day-val-pop {
-  animation: recBadgePop 0.26s var(--spring-pop) both;
 }
 
 .tr-binfo-btn {
