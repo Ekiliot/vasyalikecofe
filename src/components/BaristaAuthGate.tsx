@@ -14,7 +14,17 @@ import { useI18n } from "@/lib/i18n";
 import { localizeName } from "@/lib/nameI18n";
 import { buzz } from "@/lib/utils";
 
-const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+const KEYS: { d: string; sub: string }[] = [
+  { d: "1", sub: "" },
+  { d: "2", sub: "ABC" },
+  { d: "3", sub: "DEF" },
+  { d: "4", sub: "GHI" },
+  { d: "5", sub: "JKL" },
+  { d: "6", sub: "MNO" },
+  { d: "7", sub: "PQRS" },
+  { d: "8", sub: "TUV" },
+  { d: "9", sub: "WXYZ" },
+];
 const LETTERS = ["l", "i", "k", "e"];
 
 interface PendingInfo {
@@ -331,25 +341,9 @@ export default function BaristaAuthGate() {
   };
 
   return (
-    <main className={`pin-screen${success ? " pin-out" : ""}`}>
-      <header className="ios-topbar auth-topbar">
-        <div className="ios-topbar-left">
-          <div className="mark intro" aria-label="like">
-            {LETTERS.map((ch, idx) => (
-              <span key={idx} style={{ "--i": idx } as React.CSSProperties}>
-                {ch}
-              </span>
-            ))}
-          </div>
-          <p className="auth-sub">
-            {period
-              ? getGreetingText(period, lang)
-              : isRo
-                ? "Acces rapid barista"
-                : "Быстрый вход баристы"}
-          </p>
-        </div>
-
+    <main className={`pin-screen pin-v2${success ? " pin-out" : ""}`}>
+      {/* Minimal Topbar with Language Switcher */}
+      <div className="pin-v2-top">
         <div className="ios-lang-seg" role="group" aria-label="Language">
           <span
             className="ios-lang-pill"
@@ -384,7 +378,25 @@ export default function BaristaAuthGate() {
             RO
           </button>
         </div>
-      </header>
+      </div>
+
+      {/* Centered Expressive Brand Hero */}
+      <div className="pin-v2-hero">
+        <div className="mark intro pin-v2-mark" aria-label="like">
+          {LETTERS.map((ch, idx) => (
+            <span key={idx} style={{ "--i": idx } as React.CSSProperties}>
+              {ch}
+            </span>
+          ))}
+        </div>
+        <p className="pin-v2-greet">
+          {period
+            ? getGreetingText(period, lang)
+            : isRo
+              ? "Acces rapid barista"
+              : "Быстрый вход баристы"}
+        </p>
+      </div>
 
       <Collapse open={!pendingOpen && localInfo.hasData && mode === "login"}>
         <div className="pin-local-card">
@@ -437,7 +449,8 @@ export default function BaristaAuthGate() {
         </div>
       </Collapse>
 
-      <section className={`card pin-card${success ? " success" : ""}`}>
+      {/* Frameless iOS Lock Screen Passcode Flow */}
+      <section className={`pin-v2-stage${success ? " success" : ""}`}>
         <SegmentedControl
           items={[
             { id: "login", label: isRo ? "Intrare PIN" : "Вход по PIN" },
@@ -449,9 +462,10 @@ export default function BaristaAuthGate() {
             setPin("");
             setError("");
           }}
+          className="pin-v2-seg"
         />
 
-        <p className="pin-title">
+        <p className="pin-v2-hint">
           {success
             ? isRo
               ? "Bine ai venit!"
@@ -459,10 +473,10 @@ export default function BaristaAuthGate() {
             : mode === "login"
               ? isRo
                 ? "Introdu PIN-ul tău (4–6 cifre)"
-                : "Введи свой PIN-код (4–6 цифр)"
+                : "Введи PIN-код (4–6 цифр)"
               : isRo
-                ? "Nume + PIN · acces după confirmarea managerului"
-                : "Имя + PIN · вход после подтверждения менеджера"}
+                ? "Nume + PIN · acces după confirmare"
+                : "Имя + PIN · доступ после подтверждения"}
         </p>
 
         <Collapse open={mode === "register"}>
@@ -478,7 +492,7 @@ export default function BaristaAuthGate() {
             <input
               ref={nameInpRef}
               type="text"
-              className="pin-name-inp"
+              className="pin-v2-name"
               maxLength={40}
               placeholder={
                 isRo ? "Numele tău (ex. Vasia)" : "Твоё имя (напр. Вася)"
@@ -493,7 +507,7 @@ export default function BaristaAuthGate() {
         </Collapse>
 
         <div
-          className={`pin-dots${shake ? " shake" : ""}${
+          className={`pin-dots pin-v2-dots${shake ? " shake" : ""}${
             success ? " ok" : ""
           }`}
           aria-label="PIN"
@@ -514,41 +528,45 @@ export default function BaristaAuthGate() {
 
         <p className={`pin-err${error ? " show" : ""}`}>{error || "\u00A0"}</p>
 
-        <div className="pin-pad">
-          {KEYS.map((k, idx) => (
+        <div className="pin-v2-pad">
+          {KEYS.map(({ d, sub }, idx) => (
             <button
-              key={k}
+              key={d}
               type="button"
-              className={`pin-key${pressedKey === k ? " tap" : ""}`}
+              className={`pin-v2-key${pressedKey === d ? " tap" : ""}`}
               style={{ "--k": idx } as React.CSSProperties}
               disabled={busy || success}
-              onClick={() => handleDigit(k)}
+              onClick={() => handleDigit(d)}
             >
-              {k}
+              <b>{d}</b>
+              {sub && <small>{sub}</small>}
             </button>
           ))}
           <button
             type="button"
-            className={`pin-key fn${pressedKey === "back" ? " tap" : ""}`}
+            className={`pin-v2-key fn${pressedKey === "back" ? " tap" : ""}`}
             style={{ "--k": 9 } as React.CSSProperties}
             disabled={busy || success || pin.length === 0}
             aria-label="Backspace"
             onClick={handleBackspace}
           >
-            ⌫
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-6-6 6-6Z" />
+              <path d="m12 10 4 4m0-4-4 4" />
+            </svg>
           </button>
           <button
             type="button"
-            className={`pin-key${pressedKey === "0" ? " tap" : ""}`}
+            className={`pin-v2-key${pressedKey === "0" ? " tap" : ""}`}
             style={{ "--k": 10 } as React.CSSProperties}
             disabled={busy || success}
             onClick={() => handleDigit("0")}
           >
-            0
+            <b>0</b>
           </button>
           <button
             type="button"
-            className={`pin-key ok${canSubmit ? " ready" : ""}${
+            className={`pin-v2-key ok${canSubmit ? " ready" : ""}${
               success ? " done" : ""
             }${pressedKey === "ok" ? " tap" : ""}`}
             style={{ "--k": 11 } as React.CSSProperties}
@@ -565,7 +583,7 @@ export default function BaristaAuthGate() {
         </div>
       </section>
 
-      <Link href="/admin/login" className="pin-admin-link">
+      <Link href="/admin/login" className="pin-v2-footer-pill">
         <span>{isRo ? "Intrare manager" : "Вход для менеджера"}</span>
         <span aria-hidden="true">›</span>
       </Link>
@@ -609,7 +627,7 @@ export default function BaristaAuthGate() {
 
         <button
           type="button"
-          className="writeoff-btn pin-pending-check"
+          className="wo-pill-cta pin-pending-check"
           disabled={busy}
           onClick={handleCheckApproval}
         >
@@ -624,7 +642,7 @@ export default function BaristaAuthGate() {
 
         <button
           type="button"
-          className="chip wide ghost pin-pending-back"
+          className="ios-pill-ghost pin-pending-back"
           onClick={closePendingModal}
         >
           {isRo ? "Închide" : "Закрыть"}

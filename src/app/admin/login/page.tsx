@@ -13,7 +13,15 @@ export default function AdminLoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [shake, setShake] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  const triggerError = (msg: string) => {
+    setError(msg);
+    setShake(false);
+    requestAnimationFrame(() => setShake(true));
+    setTimeout(() => setShake(false), 450);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,7 +38,7 @@ export default function AdminLoginPage() {
       });
 
       if (authErr) {
-        setError("Неверный email или пароль");
+        triggerError("Неверный email или пароль");
         setBusy(false);
         return;
       }
@@ -38,63 +46,67 @@ export default function AdminLoginPage() {
       router.replace("/admin");
       router.refresh();
     } catch {
-      setError("Ошибка подключения к Supabase");
+      triggerError("Ошибка подключения к серверу");
       setBusy(false);
     }
   };
 
   return (
-    <main className="pin-screen">
-      <header className="ios-topbar auth-topbar">
-        <div className="ios-topbar-left">
-          <div className="mark intro" aria-label="like">
-            {LETTERS.map((ch, idx) => (
-              <span key={idx} style={{ "--i": idx } as React.CSSProperties}>
-                {ch}
-              </span>
-            ))}
-          </div>
-          <p className="auth-sub">Панель управления</p>
+    <main className="pin-screen pin-v2 adm-login-v2">
+      <div className="pin-v2-hero">
+        <div className="mark intro pin-v2-mark" aria-label="like">
+          {LETTERS.map((ch, idx) => (
+            <span key={idx} style={{ "--i": idx } as React.CSSProperties}>
+              {ch}
+            </span>
+          ))}
         </div>
-        <span className="adm-badge">Admin</span>
-      </header>
+        <span className="adm-login-pill">Панель менеджера</span>
+      </div>
 
-      <section className="card pin-card adm-login-card">
-        <h2>Вход для менеджера</h2>
-        <form onSubmit={handleSubmit} className="adm-form">
-          <label className="adm-field">
-            <span>Email</span>
+      <section className={`card adm-login-card-v2${shake ? " shake" : ""}`}>
+        <form onSubmit={handleSubmit} className="adm-form-v2">
+          <div className="adm-inp-group">
             <input
               type="email"
               required
               autoComplete="email"
-              placeholder="manager@example.com"
+              placeholder="Email"
+              aria-label="Email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setError("");
+              }}
             />
-          </label>
-
-          <label className="adm-field">
-            <span>Пароль</span>
+            <span className="adm-inp-div" aria-hidden="true" />
             <input
               type="password"
               required
               autoComplete="current-password"
-              placeholder="••••••••"
+              placeholder="Пароль"
+              aria-label="Пароль"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setError("");
+              }}
             />
-          </label>
+          </div>
 
           {error && <p className="pin-err show">{error}</p>}
 
-          <button type="submit" className="writeoff-btn" disabled={busy}>
+          <button
+            type="submit"
+            className="wo-pill-cta adm-login-cta"
+            disabled={busy || !email.trim() || !password}
+          >
             {busy ? <span className="pin-spin" aria-hidden="true" /> : "Войти"}
           </button>
         </form>
       </section>
 
-      <Link href="/" className="pin-admin-link">
+      <Link href="/" className="pin-v2-footer-pill">
         <span aria-hidden="true">‹</span>
         <span>Вход для баристы</span>
       </Link>
