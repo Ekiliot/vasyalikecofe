@@ -103,6 +103,8 @@ export default function GeneralWriteOffPanel() {
   const [itemName, setItemName] = useState("");
   const [itemQty, setItemQty] = useState("1");
   const [unit, setUnit] = useState<WriteOffUnit>("pcs");
+  const [editingIdx, setEditingIdx] = useState<number | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const [items, setItems] = useState<DraftItem[]>([]);
   const [history, setHistory] = useState<CloudGeneralWriteOff[]>([]);
   const [histOpen, setHistOpen] = useState(false);
@@ -177,25 +179,33 @@ export default function GeneralWriteOffPanel() {
     });
   };
 
-  const handleQuickAdd = (q: (typeof QUICK_ITEMS)[number]) => {
+  const handleQuickPick = (q: (typeof QUICK_ITEMS)[number]) => {
     buzz();
     const label = isRo ? q.ro : q.ru;
-    const defaultQty = q.unit === "g" || q.unit === "ml" ? 100 : 1;
-    setItems((prev) => {
-      const idx = prev.findIndex((it) => it.name === label);
-      if (idx >= 0) {
-        return prev.map((it, i) =>
-          i === idx
-            ? {
-                ...it,
-                qtyNum:
-                  Math.round((it.qtyNum + stepForUnit(it.unit)) * 10) / 10,
-              }
-            : it
-        );
-      }
-      return [...prev, { name: label, qtyNum: defaultQty, unit: q.unit }];
-    });
+    const defaultQty = q.unit === "g" || q.unit === "ml" ? "100" : "1";
+
+    // If this preset is already loaded in the input bar, second tap adds it right away
+    if (editingIdx === null && itemName.trim() === label) {
+      handleAddCustom();
+      return;
+    }
+
+    setEditingIdx(null);
+    setItemName(label);
+    setItemQty(defaultQty);
+    setUnit(q.unit);
+    inputRef.current?.focus();
+  };
+
+  const handleEditDraftItem = (idx: number) => {
+    const target = items[idx];
+    if (!target) return;
+    buzz();
+    setEditingIdx(idx);
+    setItemName(target.name);
+    setItemQty(String(target.qtyNum));
+    setUnit(target.unit);
+    inputRef.current?.focus();
   };
 
   const handleAddCustom = () => {
@@ -209,7 +219,17 @@ export default function GeneralWriteOffPanel() {
         : unit === "g" || unit === "ml"
           ? 100
           : 1;
-    setItems((prev) => [...prev, { name: clean, qtyNum, unit }]);
+
+    if (editingIdx !== null && items[editingIdx]) {
+      setItems((prev) =>
+        prev.map((it, i) =>
+          i === editingIdx ? { name: clean, qtyNum, unit } : it
+        )
+      );
+      setEditingIdx(null);
+    } else {
+      setItems((prev) => [...prev, { name: clean, qtyNum, unit }]);
+    }
     setItemName("");
     setItemQty(unit === "g" || unit === "ml" ? "100" : "1");
   };
@@ -226,6 +246,7 @@ export default function GeneralWriteOffPanel() {
         })
         .filter((x): x is DraftItem => x !== null)
     );
+    if (editingIdx === idx) setEditingIdx(null);
   };
 
   const serializeItems = (list: DraftItem[]) =>
@@ -358,8 +379,11 @@ export default function GeneralWriteOffPanel() {
         </div>
 
         {/* Clean 1-row Quick Input */}
-        <div className="wo-input-bar">
+        <div
+          className={`wo-input-bar${editingIdx !== null ? " editing" : ""}`}
+        >
           <input
+            ref={inputRef}
             type="text"
             className="wo-name-field"
             placeholder={isRo ? "Ce casezi?…" : "Что списать?…"}
@@ -369,6 +393,9 @@ export default function GeneralWriteOffPanel() {
               if (e.key === "Enter") {
                 e.preventDefault();
                 handleAddCustom();
+              } else if (e.key === "Escape" && editingIdx !== null) {
+                setEditingIdx(null);
+                setItemName("");
               }
             }}
           />
@@ -381,6 +408,12 @@ export default function GeneralWriteOffPanel() {
             onChange={(e) =>
               setItemQty(e.target.value.replace(/[^0-9.,]/g, "").slice(0, 5))
             }
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleAddCustom();
+              }
+            }}
           />
           <button
             type="button"
@@ -401,26 +434,33 @@ export default function GeneralWriteOffPanel() {
           </button>
           <button
             type="button"
-            className="wo-plus-orb"
+            className={`wo-plus-orb${editingIdx !== null ? " is-save" : ""}`}
             disabled={!itemName.trim()}
-            aria-label={t.transfers.addAria}
+            aria-label={
+              editingIdx !== null
+                ? isRo
+                  ? "Salvează"
+                  : "Сохранить"
+                : t.transfers.addAria
+            }
             onClick={handleAddCustom}
           >
-            +
+            {editingIdx !== null ? "✓" : "+"}
           </button>
         </div>
 
-        {/* Single Horizontal Scrollable Quick-Add Strip */}
+        {/* Single Horizontal Scrollable Quick-Pick Strip */}
         <div className="wo-quick-strip">
           {QUICK_ITEMS.map((q) => {
             const label = isRo ? q.ro : q.ru;
             const existing = items.find((it) => it.name === label);
+            const isSelected = editingIdx === null && itemName.trim() === label;
             return (
               <button
                 key={q.id}
                 type="button"
-                className={`wo-qpill${existing ? " active" : ""}`}
-                onClick={() => handleQuickAdd(q)}
+                className={`wo-qpill${isSelected || existing ? " active" : ""}`}
+                onClick={() => handleQuickPick(q)}
               >
                 <span>{label}</span>
                 {existing && <b>{existing.qtyNum}</b>}
@@ -434,8 +474,21 @@ export default function GeneralWriteOffPanel() {
           <div className="wo-basket">
             <div className="wo-basket-list">
               {items.map((it, idx) => (
-                <div key={`${it.name}-${idx}`} className="wo-basket-row">
-                  <span className="wo-bname">{it.name}</span>
+                <div
+                  key={`${it.name}-${idx}`}
+                  className={`wo-basket-row${editingIdx === idx ? " editing" : ""}`}
+                >
+                  <button
+                    type="button"
+                    className="wo-bname-btn"
+                    title={isRo ? "Editează" : "Изменить"}
+                    onClick={() => handleEditDraftItem(idx)}
+                  >
+                    <span className="wo-bname">{it.name}</span>
+                    <span className="wo-bedit-hint" aria-hidden="true">
+                      ✎
+                    </span>
+                  </button>
                   <div className="wo-bstepper">
                     <button
                       type="button"
@@ -573,10 +626,10 @@ export default function GeneralWriteOffPanel() {
                         {formatDateShort(rec.date, rec.ts)} {tm}
                       </small>
                     </div>
-                    <div className="tr-hist-btns">
+                    <div className="wo-hist-panel">
                       <button
                         type="button"
-                        className={`tr-mini-btn${
+                        className={`wo-hist-act${
                           copiedId === rec.id ? " copied" : ""
                         }`}
                         aria-label={t.transfers.copy}
@@ -594,9 +647,10 @@ export default function GeneralWriteOffPanel() {
                       >
                         {copiedId === rec.id ? "✓" : <CopyIcon />}
                       </button>
+                      <span className="wo-hist-sep" aria-hidden="true" />
                       <button
                         type="button"
-                        className="tr-mini-btn"
+                        className="wo-hist-act danger"
                         aria-label={t.shifts.deleteAria}
                         onClick={() => handleDelete(rec.id)}
                       >

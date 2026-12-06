@@ -5811,6 +5811,95 @@ main.lang-swap .foot {
   opacity: 1;
 }
 
+/* Editable Write-Off Input & Basket Row */
+.wo-input-bar.editing {
+  box-shadow: 0 0 0 2px var(--accent-border);
+  background: var(--surface);
+}
+
+.wo-plus-orb.is-save {
+  background: var(--ok);
+  font-size: 16px;
+}
+
+.wo-bname-btn {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.wo-bedit-hint {
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 0.55;
+  flex: none;
+  transition: opacity 0.16s, color 0.16s;
+}
+
+.wo-basket-row.editing {
+  background: var(--accent-soft);
+}
+
+.wo-basket-row.editing .wo-bedit-hint {
+  opacity: 1;
+  color: var(--accent);
+}
+
+/* Unified Action Panel for Write-Off History Cards */
+.wo-hist-panel {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--fill);
+  flex: none;
+}
+
+.wo-hist-act {
+  width: 30px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.15s var(--spring-pop), background 0.16s, color 0.16s;
+}
+
+.wo-hist-act:active {
+  transform: scale(0.88);
+  background: var(--surface);
+}
+
+.wo-hist-act.copied {
+  color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.wo-hist-act.danger:active {
+  color: var(--danger);
+}
+
+.wo-hist-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--line);
+  flex: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

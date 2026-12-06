@@ -575,14 +575,16 @@ export default function CalculatorTab() {
                               {formatTs(item.ts)} · {fmt(item.net)} {g}
                             </small>
                           </div>
-                          <button
-                            type="button"
-                            className="tr-row-del"
-                            aria-label={t.shifts.deleteAria}
-                            onClick={() => handleDeleteEntry(item.id)}
-                          >
-                            ×
-                          </button>
+                          <div className="wo-hist-panel">
+                            <button
+                              type="button"
+                              className="wo-hist-act danger"
+                              aria-label={t.shifts.deleteAria}
+                              onClick={() => handleDeleteEntry(item.id)}
+                            >
+                              ×
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>
