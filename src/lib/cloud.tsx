@@ -57,6 +57,7 @@ export interface CloudGeneralWriteOff {
   date?: string;
   location: string;
   reason?: string;
+  byAdmin?: boolean;
   items: { name: string; qty: string }[];
 }
 

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import DatePicker from "./DatePicker";
+import LocationPicker from "./LocationPicker";
 import {
   BottomSheet,
   Collapse,
@@ -73,12 +74,47 @@ interface AdminWriteOff {
 interface AdminGeneralWriteOff {
   id: string;
   baristaName: string;
+  byAdmin?: boolean;
   date: string;
   location: string;
   reason: string;
   items: { name: string; qty: string }[];
   createdAt: string;
 }
+
+type AdminWoUnit = "pcs" | "g" | "ml" | "l";
+
+interface AdminWoDraftItem {
+  name: string;
+  qtyNum: number;
+  unit: AdminWoUnit;
+}
+
+const ADMIN_WO_UNITS: AdminWoUnit[] = ["pcs", "g", "ml", "l"];
+
+const ADMIN_WO_QUICK: {
+  id: string;
+  ru: string;
+  ro: string;
+  unit: AdminWoUnit;
+}[] = [
+  { id: "milk", ru: "Молоко", ro: "Lapte", unit: "ml" },
+  { id: "cream", ru: "Сливки", ro: "Frișcă", unit: "ml" },
+  { id: "pastry", ru: "Выпечка", ro: "Patiserie", unit: "pcs" },
+  { id: "syrup", ru: "Сироп", ro: "Sirop", unit: "ml" },
+  { id: "beans", ru: "Зерно", ro: "Boabe", unit: "g" },
+  { id: "cups", ru: "Стаканы", ro: "Pahare", unit: "pcs" },
+  { id: "water", ru: "Вода", ro: "Apă", unit: "l" },
+  { id: "ice", ru: "Лёд", ro: "Gheață", unit: "g" },
+  { id: "lids", ru: "Крышки", ro: "Capace", unit: "pcs" },
+];
+
+const ADMIN_WO_REASONS: { id: string; ru: string; ro: string }[] = [
+  { id: "expired", ru: "Просрочка", ro: "Expirat" },
+  { id: "spill", ru: "Брак / розлив", ro: "Defect / vărsat" },
+  { id: "damaged", ru: "Порча", ro: "Deteriorat" },
+  { id: "inventory", ru: "Инвентаризация", ro: "Inventar" },
+];
 
 interface AdminTransfer {
   id: string;
@@ -189,6 +225,19 @@ function AdminDashboardInner() {
   const [woFilter, setWoFilter] = useState<WriteOffKindFilter>("all");
   const [baristaScopeOnlyDistrict, setBaristaScopeOnlyDistrict] =
     useState(false);
+
+  // Admin Write-Off Creator Sheet state
+  const [woSheetOpen, setWoSheetOpen] = useState(false);
+  const [woLoc, setWoLoc] = useState<string>("");
+  const [woDateVal, setWoDateVal] = useState<string>("");
+  const [woItemName, setWoItemName] = useState("");
+  const [woItemQty, setWoItemQty] = useState("1");
+  const [woUnit, setWoUnit] = useState<AdminWoUnit>("pcs");
+  const [woEditingIdx, setWoEditingIdx] = useState<number | null>(null);
+  const [woItems, setWoItems] = useState<AdminWoDraftItem[]>([]);
+  const [woReason, setWoReason] = useState("");
+  const [woSaving, setWoSaving] = useState(false);
+  const woInputRef = useRef<HTMLInputElement | null>(null);
 
   const [newBName, setNewBName] = useState("");
   const [newBPin, setNewBPin] = useState("");
@@ -534,8 +583,139 @@ function AdminDashboardInner() {
     }).length;
   }, [activeBaristas, activeDistrict, scopedSpotSet]);
 
-  const totalHalva = filteredWriteOffs.reduce((s, w) => s + w.halva, 0);
-  const totalSyrup = filteredWriteOffs.reduce((s, w) => s + w.syrup, 0);
+  const woUnitLabel = (u: AdminWoUnit) => {
+    if (u === "pcs") return isRo ? "buc" : "шт";
+    if (u === "g") return isRo ? "g" : "г";
+    if (u === "ml") return isRo ? "ml" : "мл";
+    return isRo ? "l" : "л";
+  };
+
+  const woStepForUnit = (u: AdminWoUnit) => (u === "g" || u === "ml" ? 50 : 1);
+
+  const openAdminWoSheet = () => {
+    buzz();
+    setWoLoc((prev) => prev || scopedSpots[0] || LOCATIONS[0]);
+    setWoDateVal(date || getYesterdayYmd());
+    setWoItemName("");
+    setWoItemQty("1");
+    setWoUnit("pcs");
+    setWoEditingIdx(null);
+    setWoItems([]);
+    setWoReason("");
+    setWoSheetOpen(true);
+  };
+
+  const cycleAdminWoUnit = () => {
+    buzz();
+    setWoUnit((prev) => {
+      const next =
+        ADMIN_WO_UNITS[(ADMIN_WO_UNITS.indexOf(prev) + 1) % ADMIN_WO_UNITS.length];
+      if ((next === "g" || next === "ml") && woItemQty === "1") {
+        setWoItemQty("100");
+      } else if ((next === "pcs" || next === "l") && woItemQty === "100") {
+        setWoItemQty("1");
+      }
+      return next;
+    });
+  };
+
+  const handleAdminWoAddCustom = () => {
+    const clean = woItemName.trim();
+    if (!clean) return;
+    buzz();
+    const parsed = parseFloat(woItemQty.replace(",", "."));
+    const qtyNum =
+      Number.isFinite(parsed) && parsed > 0
+        ? parsed
+        : woUnit === "g" || woUnit === "ml"
+          ? 100
+          : 1;
+
+    if (woEditingIdx !== null && woItems[woEditingIdx]) {
+      setWoItems((prev) =>
+        prev.map((it, i) =>
+          i === woEditingIdx ? { name: clean, qtyNum, unit: woUnit } : it
+        )
+      );
+      setWoEditingIdx(null);
+    } else {
+      setWoItems((prev) => [...prev, { name: clean, qtyNum, unit: woUnit }]);
+    }
+    setWoItemName("");
+    setWoItemQty(woUnit === "g" || woUnit === "ml" ? "100" : "1");
+  };
+
+  const handleAdminWoQuickPick = (q: (typeof ADMIN_WO_QUICK)[number]) => {
+    buzz();
+    const label = isRo ? q.ro : q.ru;
+    const defaultQty = q.unit === "g" || q.unit === "ml" ? "100" : "1";
+    if (woEditingIdx === null && woItemName.trim() === label) {
+      handleAdminWoAddCustom();
+      return;
+    }
+    setWoEditingIdx(null);
+    setWoItemName(label);
+    setWoItemQty(defaultQty);
+    setWoUnit(q.unit);
+    woInputRef.current?.focus();
+  };
+
+  const bumpAdminWoItem = (idx: number, delta: number) => {
+    buzz();
+    setWoItems((prev) =>
+      prev
+        .map((it, i) => {
+          if (i !== idx) return it;
+          const next =
+            Math.round((it.qtyNum + delta * woStepForUnit(it.unit)) * 10) / 10;
+          return next <= 0 ? null : { ...it, qtyNum: next };
+        })
+        .filter((x): x is AdminWoDraftItem => x !== null)
+    );
+    if (woEditingIdx === idx) setWoEditingIdx(null);
+  };
+
+  const handleAdminCreateWriteOff = async () => {
+    if (!woLoc || !woDateVal || woItems.length === 0 || woSaving) return;
+    setWoSaving(true);
+    buzz();
+    try {
+      const res = await fetch("/api/admin/writeoffs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          location: woLoc,
+          date: woDateVal,
+          reason: woReason,
+          items: woItems.map((it) => ({
+            name: it.name,
+            qty: `${it.qtyNum} ${woUnitLabel(it.unit)}`,
+          })),
+        }),
+      });
+      if (res.ok) {
+        setWoSheetOpen(false);
+        await loadOverview(date);
+      }
+    } finally {
+      setWoSaving(false);
+    }
+  };
+
+  const handleAdminDeleteWriteOff = async (id: string) => {
+    buzz();
+    setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            generalWriteOffs: prev.generalWriteOffs.filter((g) => g.id !== id),
+          }
+        : prev
+    );
+    await fetch(`/api/admin/writeoffs?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  };
 
   const filteredTransfers = useMemo(() => {
     return (data?.transfers || []).filter((tr) => {
@@ -1302,25 +1482,17 @@ function AdminDashboardInner() {
           )}
 
           {tab === "writeoffs" && (
-            <section className={`card adm-panel${dirClass}`}>
-              <div className="adm-wo-summary three">
-                <div className="adm-wo-tile halva">
-                  <span>{t.calc.partHalva}</span>
-                  <b>
-                    {fmt(totalHalva)} {t.calc.unitG}
-                  </b>
-                </div>
-                <div className="adm-wo-tile syrup">
-                  <span>{t.calc.partSyrup}</span>
-                  <b>
-                    {fmt(totalSyrup)} {t.calc.unitG}
-                  </b>
-                </div>
-                <div className="adm-wo-tile general">
-                  <span>{isRo ? "Generale" : "Обычные"}</span>
-                  <b>{filteredGeneralWriteOffs.length}</b>
-                </div>
-              </div>
+            <section className={`card adm-panel adm-min-card${dirClass}`}>
+              <button
+                type="button"
+                className="wo-pill-cta adm-wo-create-btn"
+                onClick={openAdminWoSheet}
+              >
+                <span>+</span>
+                <span>
+                  {isRo ? "Creează casare" : "Создать списание"}
+                </span>
+              </button>
 
               <SegmentedControl
                 size="sm"
@@ -1376,19 +1548,42 @@ function AdminDashboardInner() {
                             <span className="tr-spot-chip from">
                               {g.location}
                             </span>
+                            {g.byAdmin && (
+                              <span className="wo-mgr-tag">
+                                {isRo ? "Manager" : "Менеджер"}
+                              </span>
+                            )}
                             {g.reason && (
                               <span className="gwo-reason-badge">
                                 {g.reason}
                               </span>
                             )}
                           </div>
-                          <span className="adm-tr-time">
-                            {formatTime(g.createdAt)}
-                          </span>
+                          <div className="adm-gwo-right">
+                            <span className="adm-tr-time">
+                              {formatTime(g.createdAt)}
+                            </span>
+                            {g.byAdmin && (
+                              <div className="wo-hist-panel">
+                                <button
+                                  type="button"
+                                  className="wo-hist-act danger"
+                                  aria-label={t.shifts.deleteAria}
+                                  onClick={() =>
+                                    handleAdminDeleteWriteOff(g.id)
+                                  }
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </div>
-                        <div className="tr-hist-date">
-                          {fmtName(g.baristaName)}
-                        </div>
+                        {!g.byAdmin && (
+                          <div className="tr-hist-date">
+                            {fmtName(g.baristaName)}
+                          </div>
+                        )}
                         <div className="tr-tags">
                           {g.items.map((it, i) => (
                             <span key={i} className="tr-tag">
@@ -2185,6 +2380,226 @@ function AdminDashboardInner() {
             : isRo
               ? "Copiază raportul"
               : "Скопировать отчёт"}
+        </button>
+      </BottomSheet>
+
+      {/* Admin Write-Off Creator BottomSheet */}
+      <BottomSheet
+        open={woSheetOpen}
+        onClose={() => setWoSheetOpen(false)}
+        ariaLabel={isRo ? "Creează casare" : "Создать списание"}
+        className="adm-wo-sheet"
+      >
+        <div className="adm-cs-head">
+          <strong>{isRo ? "Casare nouă" : "Новое списание"}</strong>
+          <button
+            type="button"
+            className="ios-pill-ghost"
+            onClick={() => setWoSheetOpen(false)}
+          >
+            {t.picker.cancel}
+          </button>
+        </div>
+
+        <div className="wo-ctx-row" style={{ marginBottom: 0 }}>
+          <div className="wo-ctx-spot">
+            <LocationPicker
+              value={woLoc}
+              locations={LOCATIONS}
+              onChange={(val) => setWoLoc(val || "")}
+            />
+          </div>
+          <div className="wo-ctx-date">
+            <DatePicker
+              value={woDateVal}
+              onChange={setWoDateVal}
+              quickDate="yesterday"
+            />
+          </div>
+        </div>
+
+        <div
+          className={`wo-input-bar${woEditingIdx !== null ? " editing" : ""}`}
+        >
+          <input
+            ref={woInputRef}
+            type="text"
+            className="wo-name-field"
+            placeholder={isRo ? "Ce casezi?…" : "Что списать?…"}
+            value={woItemName}
+            onChange={(e) => setWoItemName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleAdminWoAddCustom();
+              } else if (e.key === "Escape" && woEditingIdx !== null) {
+                setWoEditingIdx(null);
+                setWoItemName("");
+              }
+            }}
+          />
+          <input
+            type="text"
+            inputMode="decimal"
+            className="wo-qty-field"
+            value={woItemQty}
+            aria-label="Quantity"
+            onChange={(e) =>
+              setWoItemQty(e.target.value.replace(/[^0-9.,]/g, "").slice(0, 5))
+            }
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleAdminWoAddCustom();
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="wo-unit-pill"
+            onClick={cycleAdminWoUnit}
+            aria-label={isRo ? "Schimbă unitatea" : "Сменить единицу"}
+          >
+            <span className="wo-unit-label">{woUnitLabel(woUnit)}</span>
+            <svg
+              className="wo-unit-chev"
+              viewBox="0 0 12 12"
+              aria-hidden="true"
+            >
+              <path d="M3.5 4.5 6 2l2.5 2.5" />
+              <path d="M3.5 7.5 6 10l2.5-2.5" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className={`wo-plus-orb${woEditingIdx !== null ? " is-save" : ""}`}
+            disabled={!woItemName.trim()}
+            aria-label={
+              woEditingIdx !== null
+                ? isRo
+                  ? "Salvează"
+                  : "Сохранить"
+                : t.transfers.addAria
+            }
+            onClick={handleAdminWoAddCustom}
+          >
+            {woEditingIdx !== null ? "✓" : "+"}
+          </button>
+        </div>
+
+        <div className="wo-quick-strip" style={{ marginTop: 0 }}>
+          {ADMIN_WO_QUICK.map((q) => {
+            const label = isRo ? q.ro : q.ru;
+            const existing = woItems.find((it) => it.name === label);
+            const isSelected =
+              woEditingIdx === null && woItemName.trim() === label;
+            return (
+              <button
+                key={q.id}
+                type="button"
+                className={`wo-qpill${isSelected || existing ? " active" : ""}`}
+                onClick={() => handleAdminWoQuickPick(q)}
+              >
+                <span>{label}</span>
+                {existing && <b>{existing.qtyNum}</b>}
+              </button>
+            );
+          })}
+        </div>
+
+        <Collapse open={woItems.length > 0}>
+          <div className="wo-basket" style={{ marginTop: 0 }}>
+            <div className="wo-basket-list">
+              {woItems.map((it, idx) => (
+                <div
+                  key={`${it.name}-${idx}`}
+                  className={`wo-basket-row${
+                    woEditingIdx === idx ? " editing" : ""
+                  }`}
+                >
+                  <button
+                    type="button"
+                    className="wo-bname-btn"
+                    onClick={() => {
+                      buzz();
+                      setWoEditingIdx(idx);
+                      setWoItemName(it.name);
+                      setWoItemQty(String(it.qtyNum));
+                      setWoUnit(it.unit);
+                      woInputRef.current?.focus();
+                    }}
+                  >
+                    <span className="wo-bname">{it.name}</span>
+                    <span className="wo-bedit-hint" aria-hidden="true">
+                      ✎
+                    </span>
+                  </button>
+                  <div className="wo-bstepper">
+                    <button
+                      type="button"
+                      aria-label="−"
+                      onClick={() => bumpAdminWoItem(idx, -1)}
+                    >
+                      −
+                    </button>
+                    <span>
+                      {it.qtyNum} {woUnitLabel(it.unit)}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="+"
+                      onClick={() => bumpAdminWoItem(idx, 1)}
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="wo-reason-row">
+              {ADMIN_WO_REASONS.map((r) => {
+                const label = isRo ? r.ro : r.ru;
+                const active = woReason === label;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    className={`wo-rchip${active ? " active" : ""}`}
+                    onClick={() => {
+                      buzz();
+                      setWoReason((prev) => (prev === label ? "" : label));
+                    }}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </Collapse>
+
+        <p className="adm-wo-note">
+          {isRo
+            ? "Va fi vizibil pentru barista din tura acelei zile și pentru seniorii punctului."
+            : "Увидят баристы, работавшие в этот день на точке, и старшие этой точки."}
+        </p>
+
+        <button
+          type="button"
+          className="wo-pill-cta adm-cs-submit"
+          disabled={!woLoc || woItems.length === 0 || woSaving}
+          onClick={handleAdminCreateWriteOff}
+        >
+          {woSaving
+            ? isRo
+              ? "Se salvează…"
+              : "Сохранение…"
+            : woItems.length > 0
+              ? `${isRo ? "Creează casare" : "Создать списание"} · ${woItems.length}`
+              : isRo
+                ? "Creează casare"
+                : "Создать списание"}
         </button>
       </BottomSheet>
     </main>

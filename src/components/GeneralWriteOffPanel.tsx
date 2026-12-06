@@ -621,6 +621,11 @@ export default function GeneralWriteOffPanel() {
                           .join(", ")}
                       </b>
                       <small>
+                        {rec.byAdmin && (
+                          <span className="wo-mgr-tag">
+                            {isRo ? "Manager" : "Менеджер"}
+                          </span>
+                        )}
                         {rec.location}
                         {rec.reason ? ` · ${rec.reason}` : ""} ·{" "}
                         {formatDateShort(rec.date, rec.ts)} {tm}
@@ -647,15 +652,19 @@ export default function GeneralWriteOffPanel() {
                       >
                         {copiedId === rec.id ? "✓" : <CopyIcon />}
                       </button>
-                      <span className="wo-hist-sep" aria-hidden="true" />
-                      <button
-                        type="button"
-                        className="wo-hist-act danger"
-                        aria-label={t.shifts.deleteAria}
-                        onClick={() => handleDelete(rec.id)}
-                      >
-                        ×
-                      </button>
+                      {!rec.byAdmin && (
+                        <>
+                          <span className="wo-hist-sep" aria-hidden="true" />
+                          <button
+                            type="button"
+                            className="wo-hist-act danger"
+                            aria-label={t.shifts.deleteAria}
+                            onClick={() => handleDelete(rec.id)}
+                          >
+                            ×
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 );

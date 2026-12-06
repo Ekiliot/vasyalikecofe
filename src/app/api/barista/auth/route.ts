@@ -13,8 +13,10 @@ import {
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase/admin";
 import { sanitizeCashEntries } from "@/lib/cashEntries";
 import {
+  WRITEOFF_ADMIN_SENTINEL,
   computePrimarySpot,
   decodeWriteOffReason,
+  isAdminWriteOffTarget,
   isGeneralWriteOffTarget,
 } from "@/lib/primarySpot";
 
@@ -41,7 +43,7 @@ async function loadBaristaBundle(baristaId: string) {
     return null;
   }
 
-  const [shiftsRes, advRes, woRes, trRes] = await Promise.all([
+  const [shiftsRes, advRes, woRes, trRes, adminWoRes] = await Promise.all([
     db
       .from("shifts")
       .select("shift_date, location, role_type, people_count, tips, cash_entries")
@@ -60,6 +62,12 @@ async function loadBaristaBundle(baristaId: string) {
       .from("transfers")
       .select("id, transfer_date, from_location, to_location, items, created_at")
       .eq("barista_id", baristaId)
+      .order("created_at", { ascending: false })
+      .limit(100),
+    db
+      .from("transfers")
+      .select("id, transfer_date, from_location, to_location, items, created_at")
+      .like("to_location", `${WRITEOFF_ADMIN_SENTINEL}%`)
       .order("created_at", { ascending: false })
       .limit(100),
   ]);
@@ -140,7 +148,25 @@ async function loadBaristaBundle(baristaId: string) {
       items: Array.isArray(t.items) ? t.items : [],
     }));
 
-  const generalWriteOffs = allTransferRows
+  const primarySpot = computePrimarySpot(shifts, barista.last_loc);
+
+  // Build sets of (spot::date) this barista worked, and spots where this barista is senior
+  const workedSpotDates = new Set<string>();
+  const seniorSpots = new Set<string>();
+  for (const s of shifts) {
+    if (s.location) {
+      workedSpotDates.add(`${s.location}::${s.shift_date}`);
+      if (s.role_type === "s") {
+        seniorSpots.add(s.location);
+      }
+    }
+  }
+  if (barista.last_role === "s") {
+    if (primarySpot.location) seniorSpots.add(primarySpot.location);
+    if (barista.last_loc) seniorSpots.add(barista.last_loc);
+  }
+
+  const ownGeneralWriteOffs = allTransferRows
     .filter((t) => isGeneralWriteOffTarget(t.to_location))
     .map((t) => ({
       id: t.id,
@@ -148,10 +174,34 @@ async function loadBaristaBundle(baristaId: string) {
       date: t.transfer_date,
       location: t.from_location,
       reason: decodeWriteOffReason(t.to_location),
+      byAdmin: isAdminWriteOffTarget(t.to_location),
       items: Array.isArray(t.items) ? t.items : [],
     }));
 
-  const primarySpot = computePrimarySpot(shifts, barista.last_loc);
+  const seenWoIds = new Set(ownGeneralWriteOffs.map((w) => w.id));
+  const sharedAdminWriteOffs = (adminWoRes.data || [])
+    .filter((t) => {
+      if (seenWoIds.has(t.id)) return false;
+      const loc = t.from_location;
+      if (!loc) return false;
+      return (
+        workedSpotDates.has(`${loc}::${t.transfer_date}`) ||
+        seniorSpots.has(loc)
+      );
+    })
+    .map((t) => ({
+      id: t.id,
+      ts: new Date(t.created_at).getTime(),
+      date: t.transfer_date,
+      location: t.from_location,
+      reason: decodeWriteOffReason(t.to_location),
+      byAdmin: true,
+      items: Array.isArray(t.items) ? t.items : [],
+    }));
+
+  const generalWriteOffs = [...ownGeneralWriteOffs, ...sharedAdminWriteOffs]
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, 100);
 
   return {
     barista: {

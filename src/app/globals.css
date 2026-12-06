@@ -6479,6 +6479,48 @@ main.lang-swap .foot {
   justify-content: space-between;
 }
 
+/* Admin Write-Off Creator & Manager Badge */
+.wo-mgr-tag {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 700 10.5px/1.2 var(--body);
+  vertical-align: middle;
+}
+
+.adm-wo-create-btn {
+  margin-top: 0;
+  margin-bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.adm-gwo-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.adm-wo-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.adm-wo-note {
+  margin: 0;
+  font: 500 12px/1.35 var(--body);
+  color: var(--muted);
+  text-align: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

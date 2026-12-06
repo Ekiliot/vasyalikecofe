@@ -1,7 +1,20 @@
 export const WRITEOFF_SENTINEL = "__WRITEOFF__";
+export const WRITEOFF_ADMIN_SENTINEL = "__WRITEOFF_ADMIN__";
 
-export function isGeneralWriteOffTarget(toLocation: string | null | undefined): boolean {
-  return Boolean(toLocation && toLocation.startsWith(WRITEOFF_SENTINEL));
+export function isAdminWriteOffTarget(
+  toLocation: string | null | undefined
+): boolean {
+  return Boolean(toLocation && toLocation.startsWith(WRITEOFF_ADMIN_SENTINEL));
+}
+
+export function isGeneralWriteOffTarget(
+  toLocation: string | null | undefined
+): boolean {
+  return Boolean(
+    toLocation &&
+      (toLocation.startsWith(WRITEOFF_SENTINEL) ||
+        toLocation.startsWith(WRITEOFF_ADMIN_SENTINEL))
+  );
 }
 
 export function encodeWriteOffTarget(reason?: string): string {
@@ -9,9 +22,24 @@ export function encodeWriteOffTarget(reason?: string): string {
   return clean ? `${WRITEOFF_SENTINEL}:${clean}` : WRITEOFF_SENTINEL;
 }
 
-export function decodeWriteOffReason(toLocation: string | null | undefined): string {
-  if (!toLocation || !toLocation.startsWith(`${WRITEOFF_SENTINEL}:`)) return "";
-  return toLocation.slice(WRITEOFF_SENTINEL.length + 1);
+export function encodeAdminWriteOffTarget(reason?: string): string {
+  const clean = (reason || "").trim().slice(0, 60);
+  return clean
+    ? `${WRITEOFF_ADMIN_SENTINEL}:${clean}`
+    : WRITEOFF_ADMIN_SENTINEL;
+}
+
+export function decodeWriteOffReason(
+  toLocation: string | null | undefined
+): string {
+  if (!toLocation) return "";
+  if (toLocation.startsWith(`${WRITEOFF_ADMIN_SENTINEL}:`)) {
+    return toLocation.slice(WRITEOFF_ADMIN_SENTINEL.length + 1);
+  }
+  if (toLocation.startsWith(`${WRITEOFF_SENTINEL}:`)) {
+    return toLocation.slice(WRITEOFF_SENTINEL.length + 1);
+  }
+  return "";
 }
 
 export interface PrimarySpotResult {

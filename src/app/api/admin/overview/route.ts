@@ -5,6 +5,7 @@ import { sanitizeCashEntries, summarizeCashEntries } from "@/lib/cashEntries";
 import {
   computePrimarySpot,
   decodeWriteOffReason,
+  isAdminWriteOffTarget,
   isGeneralWriteOffTarget,
 } from "@/lib/primarySpot";
 
@@ -204,15 +205,19 @@ export async function GET(req: NextRequest) {
 
     const generalWriteOffs = rawTransfers
       .filter((t) => isGeneralWriteOffTarget(t.to_location))
-      .map((t) => ({
-        id: t.id,
-        baristaName: baristaNameById.get(t.barista_id) || "—",
-        date: t.transfer_date,
-        location: t.from_location || "—",
-        reason: decodeWriteOffReason(t.to_location),
-        items: Array.isArray(t.items) ? t.items : [],
-        createdAt: t.created_at,
-      }));
+      .map((t) => {
+        const byAdmin = isAdminWriteOffTarget(t.to_location);
+        return {
+          id: t.id,
+          baristaName: byAdmin ? "" : baristaNameById.get(t.barista_id) || "—",
+          byAdmin,
+          date: t.transfer_date,
+          location: t.from_location || "—",
+          reason: decodeWriteOffReason(t.to_location),
+          items: Array.isArray(t.items) ? t.items : [],
+          createdAt: t.created_at,
+        };
+      });
 
     return NextResponse.json({
       date,
