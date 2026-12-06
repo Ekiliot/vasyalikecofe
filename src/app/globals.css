@@ -3659,6 +3659,601 @@ summary .sum {
   flex: none;
 }
 
+/* --- PIN Login Screen & Cloud Barista --- */
+.pin-screen {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-top: 24px;
+  padding-bottom: 32px;
+}
+
+.pin-loading {
+  text-align: center;
+  font: 400 54px/1 "Dela Gothic One", "Unbounded", system-ui, sans-serif;
+  color: #ee6b2c;
+  animation: pop 0.8s ease infinite;
+}
+
+.pin-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-radius: 22px;
+  background: #ee6b2c;
+  color: #fff;
+}
+
+.pin-logo {
+  font: 400 42px/0.95 "Dela Gothic One", "Unbounded", system-ui, sans-serif;
+  color: #fff;
+  letter-spacing: -0.02em;
+}
+
+.pin-card {
+  margin-top: 14px;
+  padding: 18px 16px 20px;
+}
+
+.pin-mode-sw {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.pin-title {
+  margin: 14px 0 0;
+  text-align: center;
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.pin-name-inp {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font: 500 16px var(--body);
+  text-align: center;
+}
+
+.pin-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 18px 0 6px;
+}
+
+.pin-dots.shake {
+  animation: pinShake 0.36s ease;
+}
+
+@keyframes pinShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-8px);
+  }
+  40%,
+  80% {
+    transform: translateX(8px);
+  }
+}
+
+.pin-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  background: transparent;
+  transition: transform 0.14s cubic-bezier(0.3, 1.6, 0.5, 1), background 0.14s, border-color 0.14s;
+}
+
+.pin-dot.opt {
+  opacity: 0.55;
+}
+
+.pin-dot.filled {
+  opacity: 1;
+  background: #ee6b2c;
+  border-color: #ee6b2c;
+  transform: scale(1.18);
+}
+
+.pin-err {
+  margin: 6px 0 10px;
+  text-align: center;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--warn);
+  min-height: 1.3em;
+}
+
+.pin-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  max-width: 280px;
+  margin: 0 auto;
+}
+
+.pin-key {
+  height: 58px;
+  border-radius: 18px;
+  border: 1.5px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font: 600 22px/1 var(--display);
+  cursor: pointer;
+  transition: transform 0.12s cubic-bezier(0.3, 1.6, 0.5, 1), background 0.15s;
+}
+
+.pin-key:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.pin-key.fn {
+  font-size: 20px;
+  color: var(--muted);
+}
+
+.pin-key.ok {
+  background: #ee6b2c;
+  border-color: #ee6b2c;
+  color: #fff;
+}
+
+.pin-key:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.sub-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sub-logout {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(58, 21, 5, 0.35);
+  background: rgba(255, 255, 255, 0.22);
+  color: #3a1505;
+  font: 600 11.5px/1.3 var(--body);
+  cursor: pointer;
+}
+
+.import-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1.5px solid #ee6b2c;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.import-acts {
+  display: inline-flex;
+  gap: 6px;
+  flex: none;
+}
+
+.import-btn {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font: 600 12.5px var(--body);
+  cursor: pointer;
+}
+
+.import-btn.primary {
+  background: #ee6b2c;
+  border-color: #ee6b2c;
+  color: #fff;
+}
+
+/* --- Admin Login & Dashboard --- */
+.adm-badge {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  font: 700 13px/1 var(--display);
+  color: #fff;
+}
+
+.adm-login-card {
+  margin-top: 14px;
+}
+
+.adm-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.adm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.adm-field input {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font: 500 16px var(--body);
+}
+
+.adm-main {
+  max-width: 560px;
+}
+
+.adm-brand {
+  align-items: center;
+}
+
+.adm-brand-title {
+  font: 400 44px/0.9 "Dela Gothic One", "Unbounded", system-ui, sans-serif;
+  color: #fff;
+}
+
+.adm-out-btn {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(255, 255, 255, 0.7);
+  background: transparent;
+  color: #fff;
+  font: 600 12px var(--body);
+  cursor: pointer;
+}
+
+.adm-districts {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: 10px;
+  scrollbar-width: none;
+}
+
+.adm-districts::-webkit-scrollbar {
+  display: none;
+}
+
+.adm-dcnt {
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.adm-add-dist {
+  border-style: dashed;
+}
+
+.adm-date-card {
+  margin-top: 0;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+}
+
+.adm-date-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-date-mid {
+  flex: 1;
+  min-width: 0;
+}
+
+.adm-yest-btn {
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 11px;
+  border: 1px solid #ee6b2c;
+  background: rgba(238, 107, 44, 0.14);
+  color: #ee6b2c;
+  font: 600 13px var(--body);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.adm-tabs {
+  gap: 4px;
+}
+
+.adm-tab-btn {
+  min-height: 38px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--muted);
+  font: 600 12.5px/1 var(--body);
+  cursor: pointer;
+  transition: background 0.18s, color 0.18s;
+}
+
+.adm-tab-btn.active {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.adm-cash-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.adm-filter-pills {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.adm-sel-links {
+  display: inline-flex;
+  gap: 10px;
+}
+
+.adm-sel-links button {
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  color: #ee6b2c;
+  font: 600 12.5px var(--body);
+  cursor: pointer;
+}
+
+.adm-cash-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.adm-cash-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.adm-cash-row.checked {
+  border-color: rgba(238, 107, 44, 0.55);
+  background: rgba(238, 107, 44, 0.08);
+}
+
+.adm-cash-row.missing .adm-crow-val {
+  color: var(--muted);
+}
+
+.adm-chk {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  color: #fff;
+  font: 700 13px/1 var(--body);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.adm-cash-row.checked .adm-chk {
+  background: #ee6b2c;
+  border-color: #ee6b2c;
+}
+
+.adm-crow-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.adm-crow-info b {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.adm-crow-info small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.adm-crow-val {
+  font: 700 15px/1.2 var(--display);
+  white-space: nowrap;
+}
+
+.adm-dist-sheet {
+  max-height: 82dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.adm-dist-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.adm-dist-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 12px;
+  overflow-y: auto;
+  max-height: 44dvh;
+  padding-bottom: 4px;
+}
+
+.adm-loc-pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 11px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font: 500 13.5px var(--body);
+  cursor: pointer;
+}
+
+.adm-loc-pick.checked {
+  border-color: #ee6b2c;
+  background: rgba(238, 107, 44, 0.14);
+  font-weight: 600;
+}
+
+.adm-loc-pick b {
+  color: #ee6b2c;
+}
+
+.adm-b-add {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.adm-b-add input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font: 500 15px var(--body);
+}
+
+.adm-b-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.adm-b-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 13px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.adm-b-row.inactive {
+  opacity: 0.52;
+}
+
+.adm-b-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.adm-b-info b {
+  font-size: 14.5px;
+}
+
+.adm-b-info small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.adm-b-acts {
+  display: inline-flex;
+  gap: 5px;
+  flex: none;
+}
+
+.adm-sm-btn {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 12.5px var(--body);
+  cursor: pointer;
+}
+
+.adm-sm-btn.ok {
+  background: #ee6b2c;
+  border-color: #ee6b2c;
+  color: #fff;
+}
+
+.adm-pin-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.adm-pin-reset input {
+  width: 78px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 14px var(--body);
+  text-align: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

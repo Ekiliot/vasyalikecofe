@@ -10,6 +10,7 @@ import {
   TagCategory,
   UnitKey,
 } from "@/data/transferTags";
+import { useCloud } from "@/lib/cloud";
 import { useI18n } from "@/lib/i18n";
 import { buzz, fmt, ymd } from "@/lib/utils";
 
@@ -102,6 +103,7 @@ function TrashIcon() {
 
 export default function TransfersTab() {
   const { lang, t } = useI18n();
+  const { bundle, authenticated, syncCloud } = useCloud();
   const [fromLoc, setFromLoc] = useState<string | undefined>(undefined);
   const [autoFrom, setAutoFrom] = useState(false);
   const [toLoc, setToLoc] = useState<string | undefined>(undefined);
@@ -159,6 +161,14 @@ export default function TransfersTab() {
       if (swapTimer.current) clearTimeout(swapTimer.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!authenticated || !bundle) return;
+    setHistory(bundle.transfers);
+    if (bundle.transfers.length > 0 && bundle.transfers.length <= 4) {
+      setHistOpen(true);
+    }
+  }, [authenticated, bundle]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -323,8 +333,9 @@ export default function TransfersTab() {
   const handleSave = () => {
     if (!canSubmit) return;
     buzz();
+    const tempId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const record: TransferRecord = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: tempId,
       ts: Date.now(),
       date: transferDate || ymd(new Date()),
       from: fromLoc!,
@@ -336,6 +347,16 @@ export default function TransfersTab() {
     setSavedToast(true);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setSavedToast(false), 1600);
+
+    void syncCloud({ action: "addTransfer", record }).then((res) => {
+      if (res && typeof res.id === "string") {
+        setHistory((prev) =>
+          prev.map((h) =>
+            h.id === tempId ? { ...h, id: res.id as string } : h
+          )
+        );
+      }
+    });
   };
 
   const categories: { id: TagCategory; label: string }[] = [
@@ -639,6 +660,7 @@ export default function TransfersTab() {
               onClick={() => {
                 buzz();
                 setHistory([]);
+                void syncCloud({ action: "clearTransfers" });
               }}
             >
               <TrashIcon />
@@ -690,6 +712,10 @@ export default function TransfersTab() {
                             setHistory((prev) =>
                               prev.filter((h) => h.id !== rec.id)
                             );
+                            void syncCloud({
+                              action: "deleteTransfer",
+                              id: rec.id,
+                            });
                           }}
                         >
                           ×

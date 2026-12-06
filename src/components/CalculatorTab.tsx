@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useCloud } from "@/lib/cloud";
 import { useI18n } from "@/lib/i18n";
 import { buzz, fmt, parseNum, ymd } from "@/lib/utils";
 
@@ -64,6 +65,7 @@ function usePopOnChange(value: string | null) {
 
 export default function CalculatorTab() {
   const { t } = useI18n();
+  const { bundle, authenticated, syncCloud } = useCloud();
   const [mode, setMode] = useState<CalcMode>("writeoff");
   const [mixBasis, setMixBasis] = useState<MixBasis>("halva");
   const [mixInput, setMixInput] = useState("180");
@@ -118,6 +120,11 @@ export default function CalculatorTab() {
       // Ignore storage access errors
     }
   }, [norms, gross, mode, hydrated]);
+
+  useEffect(() => {
+    if (!authenticated || !bundle) return;
+    setHistory(bundle.writeOffs);
+  }, [authenticated, bundle]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -262,8 +269,9 @@ export default function CalculatorTab() {
   const handleWriteOff = () => {
     if (!canWriteOff) return;
     buzz();
+    const tempId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const entry: WriteOffEntry = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: tempId,
       ts: Date.now(),
       gross: grossNum!,
       net: netVal!,
@@ -276,16 +284,31 @@ export default function CalculatorTab() {
     setSavedToast(true);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setSavedToast(false), 1800);
+
+    void syncCloud({
+      action: "addWriteOff",
+      entry: { ...entry, shiftDate: ymd(new Date()) },
+    }).then((res) => {
+      if (res && typeof res.id === "string") {
+        setHistory((prev) =>
+          prev.map((it) =>
+            it.id === tempId ? { ...it, id: res.id as string } : it
+          )
+        );
+      }
+    });
   };
 
   const handleDeleteEntry = (id: string) => {
     buzz();
     setHistory((prev) => prev.filter((item) => item.id !== id));
+    void syncCloud({ action: "deleteWriteOff", id });
   };
 
   const handleClearHistory = () => {
     buzz();
     setHistory([]);
+    void syncCloud({ action: "clearWriteOffs" });
   };
 
   const todayStats = history.reduce(

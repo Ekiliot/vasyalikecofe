@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import BaristaAuthGate from "./BaristaAuthGate";
 import BrandHeader from "./BrandHeader";
 import CalculatorTab from "./CalculatorTab";
 import MenuTab from "./MenuTab";
 import ShiftsTab from "./ShiftsTab";
 import TransfersTab from "./TransfersTab";
+import { CloudProvider, useCloud } from "@/lib/cloud";
 import { I18nProvider, useI18n } from "@/lib/i18n";
 import { buzz } from "@/lib/utils";
 
@@ -56,8 +58,17 @@ function TabIcon({ id }: { id: TabId }) {
 }
 
 function AppShellInner() {
-  const { t, langTick } = useI18n();
+  const { lang, t, langTick } = useI18n();
+  const {
+    loading,
+    configured,
+    authenticated,
+    hasLocalToImport,
+    importLocalToCloud,
+    dismissImport,
+  } = useCloud();
   const [activeTab, setActiveTab] = useState<TabId>("calc");
+  const [importing, setImporting] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -87,6 +98,18 @@ function AppShellInner() {
     }
   }, []);
 
+  if (loading) {
+    return (
+      <main className="pin-screen">
+        <div className="pin-loading">like</div>
+      </main>
+    );
+  }
+
+  if (configured && !authenticated) {
+    return <BaristaAuthGate />;
+  }
+
   const selectTab = (id: TabId) => {
     buzz();
     setActiveTab(id);
@@ -109,6 +132,46 @@ function AppShellInner() {
   return (
     <main ref={mainRef}>
       <BrandHeader />
+
+      {hasLocalToImport && (
+        <div className="import-banner">
+          <span>
+            {lang === "ro"
+              ? "Ai date locale salvate. Le transferăm în cont?"
+              : "Найдены локальные данные. Перенести в аккаунт?"}
+          </span>
+          <div className="import-acts">
+            <button
+              type="button"
+              className="import-btn primary"
+              disabled={importing}
+              onClick={async () => {
+                buzz();
+                setImporting(true);
+                await importLocalToCloud();
+                setImporting(false);
+              }}
+            >
+              {importing
+                ? "…"
+                : lang === "ro"
+                  ? "Transferă"
+                  : "Перенести"}
+            </button>
+            <button
+              type="button"
+              className="import-btn"
+              disabled={importing}
+              onClick={() => {
+                buzz();
+                dismissImport();
+              }}
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
 
       <nav className="tabs" role="tablist">
         <span
@@ -177,7 +240,9 @@ function AppShellInner() {
 export default function AppShell() {
   return (
     <I18nProvider>
-      <AppShellInner />
+      <CloudProvider>
+        <AppShellInner />
+      </CloudProvider>
     </I18nProvider>
   );
 }

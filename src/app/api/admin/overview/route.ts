@@ -1,0 +1,154 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getAdminUser } from "@/lib/supabase/server";
+import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase/admin";
+
+function yesterdayYmd(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return (
+    d.getFullYear() +
+    "-" +
+    String(d.getMonth() + 1).padStart(2, "0") +
+    "-" +
+    String(d.getDate()).padStart(2, "0")
+  );
+}
+
+export async function GET(req: NextRequest) {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json({ error: "not_configured" }, { status: 503 });
+  }
+
+  const admin = await getAdminUser();
+  if (!admin) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  const dateParam = req.nextUrl.searchParams.get("date");
+  const date =
+    dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)
+      ? dateParam
+      : yesterdayYmd();
+
+  try {
+    const db = getSupabaseAdmin();
+
+    const [
+      baristasRes,
+      cashRes,
+      shiftsRes,
+      writeOffsRes,
+      transfersRes,
+      districtsRes,
+    ] = await Promise.all([
+      db
+        .from("baristas")
+        .select("id, name, is_active, last_loc, created_at")
+        .order("name", { ascending: true }),
+      db
+        .from("daily_cash")
+        .select("location, entries, updated_by, updated_at")
+        .eq("shift_date", date),
+      db
+        .from("shifts")
+        .select("barista_id, location, role_type, people_count, tips, cash_entries")
+        .eq("shift_date", date),
+      db
+        .from("write_offs")
+        .select(
+          "id, barista_id, location, shift_date, gross_g, net_g, preps, halva_g, syrup_g, created_at"
+        )
+        .eq("shift_date", date)
+        .order("created_at", { ascending: false }),
+      db
+        .from("transfers")
+        .select(
+          "id, barista_id, transfer_date, from_location, to_location, items, created_at"
+        )
+        .eq("transfer_date", date)
+        .order("created_at", { ascending: false }),
+      db
+        .from("admin_districts")
+        .select("id, owner_id, name, locations, is_shared")
+        .or(`is_shared.eq.true,owner_id.eq.${admin.id}`)
+        .order("is_shared", { ascending: false })
+        .order("name", { ascending: true }),
+    ]);
+
+    const baristas = baristasRes.data || [];
+    const baristaNameById = new Map<string, string>();
+    for (const b of baristas) {
+      baristaNameById.set(b.id, b.name);
+    }
+
+    // Build per-location cash map (using daily_cash first, falling back to shifts if needed, never double-counting)
+    const cashByLocation: Record<
+      string,
+      { total: number; entries: number[]; baristas: string[] }
+    > = {};
+
+    for (const row of cashRes.data || []) {
+      const entries = Array.isArray(row.entries)
+        ? row.entries.map(Number).filter((n) => Number.isFinite(n) && n > 0)
+        : [];
+      const total = entries.reduce((a, b) => a + b, 0);
+      cashByLocation[row.location] = {
+        total,
+        entries,
+        baristas: [],
+      };
+    }
+
+    for (const s of shiftsRes.data || []) {
+      if (!s.location) continue;
+      const bName = baristaNameById.get(s.barista_id) || "—";
+      if (!cashByLocation[s.location]) {
+        const entries = Array.isArray(s.cash_entries)
+          ? s.cash_entries.map(Number).filter((n) => Number.isFinite(n) && n > 0)
+          : [];
+        cashByLocation[s.location] = {
+          total: entries.reduce((a, b) => a + b, 0),
+          entries,
+          baristas: [bName],
+        };
+      } else if (!cashByLocation[s.location].baristas.includes(bName)) {
+        cashByLocation[s.location].baristas.push(bName);
+      }
+    }
+
+    const writeOffs = (writeOffsRes.data || []).map((w) => ({
+      id: w.id,
+      baristaName: baristaNameById.get(w.barista_id) || "—",
+      location: w.location || "—",
+      gross: Number(w.gross_g),
+      net: Number(w.net_g),
+      preps: Number(w.preps),
+      halva: Number(w.halva_g),
+      syrup: Number(w.syrup_g),
+      createdAt: w.created_at,
+    }));
+
+    const transfers = (transfersRes.data || []).map((t) => ({
+      id: t.id,
+      baristaName: baristaNameById.get(t.barista_id) || "—",
+      date: t.transfer_date,
+      from: t.from_location,
+      to: t.to_location,
+      items: Array.isArray(t.items) ? t.items : [],
+      createdAt: t.created_at,
+    }));
+
+    return NextResponse.json({
+      date,
+      adminEmail: admin.email || "",
+      cashByLocation,
+      writeOffs,
+      transfers,
+      baristas,
+      districts: districtsRes.data || [],
+    });
+  } catch (err) {
+    console.error("GET /api/admin/overview error:", err);
+    return NextResponse.json({ error: "load_failed" }, { status: 500 });
+  }
+}

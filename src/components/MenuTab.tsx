@@ -9,6 +9,7 @@ import {
   getLocalizedRecipe,
 } from "@/data/recipes";
 import { fuzzyScore } from "@/lib/fuzzy";
+import { useCloud } from "@/lib/cloud";
 import { useI18n } from "@/lib/i18n";
 import { buzz } from "@/lib/utils";
 
@@ -52,6 +53,7 @@ function StarIcon({ filled }: { filled: boolean }) {
 
 export default function MenuTab() {
   const { lang, t } = useI18n();
+  const { bundle, authenticated, syncCloud } = useCloud();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterKey>("all");
   const [favs, setFavs] = useState<string[]>([]);
@@ -71,6 +73,11 @@ export default function MenuTab() {
   }, []);
 
   useEffect(() => {
+    if (!authenticated || !bundle) return;
+    setFavs(bundle.barista.favoriteRecipes);
+  }, [authenticated, bundle]);
+
+  useEffect(() => {
     if (!hydrated) return;
     try {
       localStorage.setItem("recipe_favs_v1", JSON.stringify(favs));
@@ -83,9 +90,13 @@ export default function MenuTab() {
 
   const toggleFav = (id: string) => {
     buzz();
-    setFavs((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [id, ...prev]
-    );
+    setFavs((prev) => {
+      const next = prev.includes(id)
+        ? prev.filter((x) => x !== id)
+        : [id, ...prev];
+      void syncCloud({ action: "updateProfile", favoriteRecipes: next });
+      return next;
+    });
   };
 
   const toggleOpen = (id: string) => {

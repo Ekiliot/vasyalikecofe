@@ -1,0 +1,395 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getSessionBaristaId } from "@/lib/baristaSession";
+import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase/admin";
+
+export async function POST(req: NextRequest) {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json({ ok: false, skipped: true });
+  }
+
+  const baristaId = await getSessionBaristaId();
+  if (!baristaId) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const body = await req.json();
+    const action = String(body?.action || "");
+    const db = getSupabaseAdmin();
+
+    switch (action) {
+      case "updateProfile": {
+        const patch: Record<string, unknown> = {};
+        if (typeof body.rn === "number") patch.rate_regular = body.rn;
+        if (typeof body.rs === "number") patch.rate_senior = body.rs;
+        if (typeof body.pct === "number") patch.pct = body.pct;
+        if (typeof body.tax === "number") patch.tax = body.tax;
+        if (typeof body.taxOn === "boolean") patch.tax_on = body.taxOn;
+        if (body.lastLoc !== undefined) patch.last_loc = body.lastLoc || null;
+        if (body.lastRole === "n" || body.lastRole === "s") {
+          patch.last_role = body.lastRole;
+        }
+        if (body.lang === "ru" || body.lang === "ro") patch.lang = body.lang;
+        if (Array.isArray(body.favoriteRecipes)) {
+          patch.favorite_recipes = body.favoriteRecipes;
+        }
+
+        if (Object.keys(patch).length > 0) {
+          await db.from("baristas").update(patch).eq("id", baristaId);
+        }
+        return NextResponse.json({ ok: true });
+      }
+
+      case "upsertShift": {
+        const date = String(body.date || "");
+        const day = body.day;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !day) {
+          return NextResponse.json({ error: "invalid_payload" }, { status: 400 });
+        }
+
+        const cashEntries = Array.isArray(day.k)
+          ? day.k.map(Number).filter((n: number) => Number.isFinite(n) && n > 0)
+          : [];
+        const loc = typeof day.loc === "string" && day.loc ? day.loc : null;
+
+        if (!day.w && cashEntries.length === 0 && !(Number(day.tips) > 0)) {
+          await db
+            .from("shifts")
+            .delete()
+            .eq("barista_id", baristaId)
+            .eq("shift_date", date);
+          return NextResponse.json({ ok: true });
+        }
+
+        await db.from("shifts").upsert(
+          {
+            barista_id: baristaId,
+            shift_date: date,
+            location: loc,
+            role_type: day.t === "s" ? "s" : "n",
+            people_count: Math.max(1, Math.min(10, Number(day.p) || 2)),
+            tips: Math.max(0, Number(day.tips) || 0),
+            cash_entries: cashEntries,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "barista_id,shift_date" }
+        );
+
+        // Sync shared daily_cash by (location, shift_date) to avoid double-counting
+        if (loc) {
+          await db.from("daily_cash").upsert(
+            {
+              shift_date: date,
+              location: loc,
+              entries: cashEntries,
+              updated_by: baristaId,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "location,shift_date" }
+          );
+        }
+
+        return NextResponse.json({ ok: true });
+      }
+
+      case "deleteShift": {
+        const date = String(body.date || "");
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+          return NextResponse.json({ error: "invalid_date" }, { status: 400 });
+        }
+        await db
+          .from("shifts")
+          .delete()
+          .eq("barista_id", baristaId)
+          .eq("shift_date", date);
+        return NextResponse.json({ ok: true });
+      }
+
+      case "setAdvance": {
+        const monthKey = String(body.monthKey || "");
+        const amount = Math.max(0, Number(body.amount) || 0);
+        if (!/^\d{4}-\d{2}$/.test(monthKey)) {
+          return NextResponse.json({ error: "invalid_month" }, { status: 400 });
+        }
+        await db.from("monthly_advances").upsert(
+          {
+            barista_id: baristaId,
+            month_key: monthKey,
+            amount,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "barista_id,month_key" }
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      case "addWriteOff": {
+        const entry = body.entry;
+        if (!entry) {
+          return NextResponse.json({ error: "invalid_entry" }, { status: 400 });
+        }
+        const shiftDate =
+          typeof entry.shiftDate === "string" &&
+          /^\d{4}-\d{2}-\d{2}$/.test(entry.shiftDate)
+            ? entry.shiftDate
+            : new Date().toISOString().slice(0, 10);
+
+        // Determine location: explicit -> today's shift -> barista.last_loc
+        let loc: string | null =
+          typeof entry.location === "string" && entry.location
+            ? entry.location
+            : null;
+        if (!loc) {
+          const { data: todayShift } = await db
+            .from("shifts")
+            .select("location")
+            .eq("barista_id", baristaId)
+            .eq("shift_date", shiftDate)
+            .maybeSingle();
+          if (todayShift?.location) {
+            loc = todayShift.location;
+          } else {
+            const { data: prof } = await db
+              .from("baristas")
+              .select("last_loc")
+              .eq("id", baristaId)
+              .maybeSingle();
+            loc = prof?.last_loc || null;
+          }
+        }
+
+        const { data: inserted, error } = await db
+          .from("write_offs")
+          .insert({
+            barista_id: baristaId,
+            location: loc,
+            shift_date: shiftDate,
+            gross_g: Number(entry.gross) || 0,
+            net_g: Number(entry.net) || 0,
+            preps: Number(entry.preps) || 0,
+            halva_g: Number(entry.halva) || 0,
+            syrup_g: Number(entry.syrup) || 0,
+          })
+          .select("id")
+          .single();
+
+        if (error) {
+          return NextResponse.json({ error: "insert_failed" }, { status: 500 });
+        }
+        return NextResponse.json({ ok: true, id: inserted.id, location: loc });
+      }
+
+      case "deleteWriteOff": {
+        const id = String(body.id || "");
+        if (id) {
+          await db
+            .from("write_offs")
+            .delete()
+            .eq("id", id)
+            .eq("barista_id", baristaId);
+        }
+        return NextResponse.json({ ok: true });
+      }
+
+      case "clearWriteOffs": {
+        await db.from("write_offs").delete().eq("barista_id", baristaId);
+        return NextResponse.json({ ok: true });
+      }
+
+      case "addTransfer": {
+        const rec = body.record;
+        if (!rec || !rec.from || !rec.to || !Array.isArray(rec.items)) {
+          return NextResponse.json({ error: "invalid_transfer" }, { status: 400 });
+        }
+        const { data: inserted, error } = await db
+          .from("transfers")
+          .insert({
+            barista_id: baristaId,
+            transfer_date:
+              typeof rec.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rec.date)
+                ? rec.date
+                : new Date().toISOString().slice(0, 10),
+            from_location: String(rec.from),
+            to_location: String(rec.to),
+            items: rec.items,
+          })
+          .select("id")
+          .single();
+
+        if (error) {
+          return NextResponse.json({ error: "insert_failed" }, { status: 500 });
+        }
+        return NextResponse.json({ ok: true, id: inserted.id });
+      }
+
+      case "deleteTransfer": {
+        const id = String(body.id || "");
+        if (id) {
+          await db
+            .from("transfers")
+            .delete()
+            .eq("id", id)
+            .eq("barista_id", baristaId);
+        }
+        return NextResponse.json({ ok: true });
+      }
+
+      case "clearTransfers": {
+        await db.from("transfers").delete().eq("barista_id", baristaId);
+        return NextResponse.json({ ok: true });
+      }
+
+      case "importLocal": {
+        // One-time import of existing localStorage data into Supabase
+        const shiftsState = body.shiftsState;
+        if (shiftsState && typeof shiftsState === "object") {
+          await db
+            .from("baristas")
+            .update({
+              rate_regular: Number(shiftsState.rn ?? 500),
+              rate_senior: Number(shiftsState.rs ?? 700),
+              pct: Number(shiftsState.pct ?? 5),
+              tax: Number(shiftsState.tax ?? 1600),
+              tax_on: Boolean(shiftsState.taxOn),
+              last_loc: shiftsState.lastLoc || null,
+              last_role:
+                shiftsState.lastRole === "s" || shiftsState.lastRole === "n"
+                  ? shiftsState.lastRole
+                  : null,
+            })
+            .eq("id", baristaId);
+
+          if (shiftsState.days && typeof shiftsState.days === "object") {
+            const shiftRows = [];
+            const cashRows = [];
+            for (const [date, d] of Object.entries(
+              shiftsState.days as Record<
+                string,
+                {
+                  w?: boolean;
+                  p?: number;
+                  t?: string;
+                  loc?: string;
+                  tips?: number;
+                  k?: number[];
+                }
+              >
+            )) {
+              if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !d?.w) continue;
+              const entries = Array.isArray(d.k)
+                ? d.k.map(Number).filter((n) => Number.isFinite(n) && n > 0)
+                : [];
+              shiftRows.push({
+                barista_id: baristaId,
+                shift_date: date,
+                location: d.loc || null,
+                role_type: d.t === "s" ? "s" : "n",
+                people_count: Math.max(1, Math.min(10, Number(d.p) || 2)),
+                tips: Math.max(0, Number(d.tips) || 0),
+                cash_entries: entries,
+              });
+              if (d.loc && entries.length > 0) {
+                cashRows.push({
+                  shift_date: date,
+                  location: d.loc,
+                  entries,
+                  updated_by: baristaId,
+                });
+              }
+            }
+            if (shiftRows.length > 0) {
+              await db
+                .from("shifts")
+                .upsert(shiftRows, { onConflict: "barista_id,shift_date" });
+            }
+            if (cashRows.length > 0) {
+              await db
+                .from("daily_cash")
+                .upsert(cashRows, { onConflict: "location,shift_date" });
+            }
+          }
+
+          if (shiftsState.advances && typeof shiftsState.advances === "object") {
+            const advRows = Object.entries(
+              shiftsState.advances as Record<string, number>
+            )
+              .filter(([mk, amt]) => /^\d{4}-\d{2}$/.test(mk) && Number(amt) > 0)
+              .map(([month_key, amount]) => ({
+                barista_id: baristaId,
+                month_key,
+                amount: Number(amount),
+              }));
+            if (advRows.length > 0) {
+              await db
+                .from("monthly_advances")
+                .upsert(advRows, { onConflict: "barista_id,month_key" });
+            }
+          }
+        }
+
+        if (Array.isArray(body.writeOffs) && body.writeOffs.length > 0) {
+          const woRows = body.writeOffs.slice(0, 50).map(
+            (w: {
+              ts?: number;
+              gross?: number;
+              net?: number;
+              preps?: number;
+              halva?: number;
+              syrup?: number;
+            }) => ({
+              barista_id: baristaId,
+              shift_date: new Date(w.ts || Date.now())
+                .toISOString()
+                .slice(0, 10),
+              gross_g: Number(w.gross) || 0,
+              net_g: Number(w.net) || 0,
+              preps: Number(w.preps) || 0,
+              halva_g: Number(w.halva) || 0,
+              syrup_g: Number(w.syrup) || 0,
+              created_at: new Date(w.ts || Date.now()).toISOString(),
+            })
+          );
+          await db.from("write_offs").insert(woRows);
+        }
+
+        if (Array.isArray(body.transfers) && body.transfers.length > 0) {
+          const trRows = body.transfers
+            .slice(0, 50)
+            .filter(
+              (t: { from?: string; to?: string }) => t?.from && t?.to
+            )
+            .map(
+              (t: {
+                ts?: number;
+                date?: string;
+                from: string;
+                to: string;
+                items?: unknown[];
+              }) => ({
+                barista_id: baristaId,
+                transfer_date:
+                  t.date && /^\d{4}-\d{2}-\d{2}$/.test(t.date)
+                    ? t.date
+                    : new Date(t.ts || Date.now()).toISOString().slice(0, 10),
+                from_location: t.from,
+                to_location: t.to,
+                items: Array.isArray(t.items) ? t.items : [],
+                created_at: new Date(t.ts || Date.now()).toISOString(),
+              })
+            );
+          if (trRows.length > 0) {
+            await db.from("transfers").insert(trRows);
+          }
+        }
+
+        return NextResponse.json({ ok: true });
+      }
+
+      default:
+        return NextResponse.json({ error: "unknown_action" }, { status: 400 });
+    }
+  } catch (err) {
+    console.error("POST /api/barista/sync error:", err);
+    return NextResponse.json({ error: "sync_failed" }, { status: 500 });
+  }
+}

@@ -1,4 +1,4 @@
-const CACHE_NAME = "halva-app-v13";
+const CACHE_NAME = "halva-app-v14";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
@@ -42,6 +42,8 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.hostname === "localhost" || url.hostname === "127.0.0.1") return;
   if (url.pathname.startsWith("/_vercel/")) return;
+  if (url.pathname.startsWith("/api/")) return;
+  if (url.pathname.startsWith("/admin")) return;
 
   if (request.mode === "navigate") {
     event.respondWith(

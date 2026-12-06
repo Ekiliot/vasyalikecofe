@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import LocationPicker, { GeminiSparkle } from "./LocationPicker";
+import { useCloud } from "@/lib/cloud";
 import { useI18n } from "@/lib/i18n";
 import { buzz, money, ymd } from "@/lib/utils";
 
@@ -56,6 +57,7 @@ function TrashIcon() {
 
 export default function ShiftsTab() {
   const { t } = useI18n();
+  const { bundle, authenticated, syncCloud } = useCloud();
   const cur = t.shifts.currency;
   const fmtMoney = (n: number) => money(n, cur);
 
@@ -122,6 +124,18 @@ export default function ShiftsTab() {
   }, []);
 
   useEffect(() => {
+    if (!authenticated || !bundle) return;
+    const cs = bundle.shiftsState;
+    setState(cs);
+    setInputs({
+      rn: String(cs.rn),
+      rs: String(cs.rs),
+      pct: String(cs.pct),
+      tax: String(cs.tax),
+    });
+  }, [authenticated, bundle]);
+
+  useEffect(() => {
     if (!hydrated) return;
     try {
       localStorage.setItem("shifts_v1", JSON.stringify(state));
@@ -169,8 +183,13 @@ export default function ShiftsTab() {
       const nextDays = { ...prev.days };
       if (next === null) {
         delete nextDays[key];
+        void syncCloud({ action: "deleteShift", date: key });
       } else {
         nextDays[key] = next;
+        void syncCloud({ action: "upsertShift", date: key, day: next });
+      }
+      if (meta && (meta.lastLoc !== undefined || meta.lastRole !== undefined)) {
+        void syncCloud({ action: "updateProfile", ...meta });
       }
       return { ...prev, ...meta, days: nextDays };
     });
@@ -184,6 +203,7 @@ export default function ShiftsTab() {
     const v = parseFloat(rawValue.replace(",", "."));
     if (v >= 0) {
       setState((prev) => ({ ...prev, [key]: v }));
+      void syncCloud({ action: "updateProfile", [key]: v });
     }
   };
 
@@ -197,6 +217,7 @@ export default function ShiftsTab() {
         [monthKey]: v,
       },
     }));
+    void syncCloud({ action: "setAdvance", monthKey, amount: v });
   };
 
   const handleAddKassa = () => {
@@ -418,10 +439,14 @@ export default function ShiftsTab() {
                         className={`ios-switch${state.taxOn ? " on" : ""}`}
                         onClick={() => {
                           buzz();
-                          setState((prev) => ({
-                            ...prev,
-                            taxOn: !prev.taxOn,
-                          }));
+                          setState((prev) => {
+                            const nextTaxOn = !prev.taxOn;
+                            void syncCloud({
+                              action: "updateProfile",
+                              taxOn: nextTaxOn,
+                            });
+                            return { ...prev, taxOn: nextTaxOn };
+                          });
                         }}
                       >
                         <span className="ios-knob" />

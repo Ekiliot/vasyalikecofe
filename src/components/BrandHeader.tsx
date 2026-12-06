@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import FlappyCup from "./FlappyCup";
+import { useCloud } from "@/lib/cloud";
 import { useI18n } from "@/lib/i18n";
 import { buzz } from "@/lib/utils";
 
@@ -9,6 +10,7 @@ const LETTERS = ["l", "i", "k", "e"];
 
 export default function BrandHeader() {
   const { lang, setLang, t } = useI18n();
+  const { authenticated, bundle, logout, syncCloud } = useCloud();
   const [intro, setIntro] = useState(true);
   const [liked, setLiked] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
@@ -103,7 +105,25 @@ export default function BrandHeader() {
               </span>
             ))}
           </div>
-          <p className="sub">{t.sub}</p>
+          <p className="sub">
+            {authenticated && bundle ? (
+              <span className="sub-user">
+                <span>{bundle.barista.name}</span>
+                <button
+                  type="button"
+                  className="sub-logout"
+                  onClick={() => {
+                    buzz();
+                    logout();
+                  }}
+                >
+                  {lang === "ro" ? "Ieșire" : "Выйти"}
+                </button>
+              </span>
+            ) : (
+              t.sub
+            )}
+          </p>
         </div>
         <div className="brand-right">
           <div className="lang-sw" role="group" aria-label="Language">
@@ -113,6 +133,7 @@ export default function BrandHeader() {
               onClick={() => {
                 buzz();
                 setLang("ru");
+                syncCloud({ action: "updateProfile", lang: "ru" });
               }}
             >
               RU
@@ -123,6 +144,7 @@ export default function BrandHeader() {
               onClick={() => {
                 buzz();
                 setLang("ro");
+                syncCloud({ action: "updateProfile", lang: "ro" });
               }}
             >
               RO
