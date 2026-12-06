@@ -11,6 +11,11 @@ import {
   validatePinFormat,
 } from "@/lib/baristaSession";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase/admin";
+import {
+  computePrimarySpot,
+  decodeWriteOffReason,
+  isGeneralWriteOffTarget,
+} from "@/lib/primarySpot";
 
 function getClientIp(req: NextRequest): string {
   return (
@@ -125,20 +130,38 @@ async function loadBaristaBundle(baristaId: string) {
     location: w.location || undefined,
   }));
 
-  const transfers = (trRes.data || []).map((t) => ({
-    id: t.id,
-    ts: new Date(t.created_at).getTime(),
-    date: t.transfer_date,
-    from: t.from_location,
-    to: t.to_location,
-    items: Array.isArray(t.items) ? t.items : [],
-  }));
+  const allTransferRows = trRes.data || [];
+
+  const transfers = allTransferRows
+    .filter((t) => !isGeneralWriteOffTarget(t.to_location))
+    .map((t) => ({
+      id: t.id,
+      ts: new Date(t.created_at).getTime(),
+      date: t.transfer_date,
+      from: t.from_location,
+      to: t.to_location,
+      items: Array.isArray(t.items) ? t.items : [],
+    }));
+
+  const generalWriteOffs = allTransferRows
+    .filter((t) => isGeneralWriteOffTarget(t.to_location))
+    .map((t) => ({
+      id: t.id,
+      ts: new Date(t.created_at).getTime(),
+      date: t.transfer_date,
+      location: t.from_location,
+      reason: decodeWriteOffReason(t.to_location),
+      items: Array.isArray(t.items) ? t.items : [],
+    }));
+
+  const primarySpot = computePrimarySpot(shifts, barista.last_loc);
 
   return {
     barista: {
       id: barista.id,
       name: barista.name,
       lang: barista.lang === "ro" ? "ro" : "ru",
+      primaryLoc: primarySpot.location || undefined,
       favoriteRecipes: Array.isArray(barista.favorite_recipes)
         ? barista.favorite_recipes
         : [],
@@ -158,6 +181,7 @@ async function loadBaristaBundle(baristaId: string) {
       days,
     },
     writeOffs,
+    generalWriteOffs,
     transfers,
   };
 }

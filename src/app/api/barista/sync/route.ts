@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionBaristaId } from "@/lib/baristaSession";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase/admin";
+import {
+  computePrimarySpot,
+  encodeWriteOffTarget,
+  WRITEOFF_SENTINEL,
+} from "@/lib/primarySpot";
 
 export async function POST(req: NextRequest) {
   if (!isSupabaseConfigured()) {
@@ -144,7 +149,7 @@ export async function POST(req: NextRequest) {
             ? entry.shiftDate
             : new Date().toISOString().slice(0, 10);
 
-        // Determine location: explicit -> today's shift -> barista.last_loc
+        // Determine location: explicit -> today's shift -> primary spot (most frequent) -> barista.last_loc
         let loc: string | null =
           typeof entry.location === "string" && entry.location
             ? entry.location
@@ -159,12 +164,21 @@ export async function POST(req: NextRequest) {
           if (todayShift?.location) {
             loc = todayShift.location;
           } else {
-            const { data: prof } = await db
-              .from("baristas")
-              .select("last_loc")
-              .eq("id", baristaId)
-              .maybeSingle();
-            loc = prof?.last_loc || null;
+            const [allShiftsRes, profRes] = await Promise.all([
+              db
+                .from("shifts")
+                .select("location, shift_date")
+                .eq("barista_id", baristaId),
+              db
+                .from("baristas")
+                .select("last_loc")
+                .eq("id", baristaId)
+                .maybeSingle(),
+            ]);
+            loc = computePrimarySpot(
+              allShiftsRes.data || [],
+              profRes.data?.last_loc
+            ).location;
           }
         }
 
@@ -245,7 +259,83 @@ export async function POST(req: NextRequest) {
       }
 
       case "clearTransfers": {
-        await db.from("transfers").delete().eq("barista_id", baristaId);
+        await db
+          .from("transfers")
+          .delete()
+          .eq("barista_id", baristaId)
+          .not("to_location", "like", `${WRITEOFF_SENTINEL}%`);
+        return NextResponse.json({ ok: true });
+      }
+
+      case "addGeneralWriteOff": {
+        const rec = body.record;
+        if (!rec || !Array.isArray(rec.items) || rec.items.length === 0) {
+          return NextResponse.json({ error: "invalid_writeoff" }, { status: 400 });
+        }
+        const woDate =
+          typeof rec.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rec.date)
+            ? rec.date
+            : new Date().toISOString().slice(0, 10);
+
+        let loc: string | null =
+          typeof rec.location === "string" && rec.location.trim()
+            ? rec.location.trim()
+            : null;
+
+        if (!loc) {
+          const [allShiftsRes, profRes] = await Promise.all([
+            db
+              .from("shifts")
+              .select("location, shift_date")
+              .eq("barista_id", baristaId),
+            db
+              .from("baristas")
+              .select("last_loc")
+              .eq("id", baristaId)
+              .maybeSingle(),
+          ]);
+          loc =
+            computePrimarySpot(allShiftsRes.data || [], profRes.data?.last_loc)
+              .location || "—";
+        }
+
+        const { data: inserted, error } = await db
+          .from("transfers")
+          .insert({
+            barista_id: baristaId,
+            transfer_date: woDate,
+            from_location: loc,
+            to_location: encodeWriteOffTarget(rec.reason),
+            items: rec.items,
+          })
+          .select("id")
+          .single();
+
+        if (error) {
+          return NextResponse.json({ error: "insert_failed" }, { status: 500 });
+        }
+        return NextResponse.json({ ok: true, id: inserted.id, location: loc });
+      }
+
+      case "deleteGeneralWriteOff": {
+        const id = String(body.id || "");
+        if (id) {
+          await db
+            .from("transfers")
+            .delete()
+            .eq("id", id)
+            .eq("barista_id", baristaId)
+            .like("to_location", `${WRITEOFF_SENTINEL}%`);
+        }
+        return NextResponse.json({ ok: true });
+      }
+
+      case "clearGeneralWriteOffs": {
+        await db
+          .from("transfers")
+          .delete()
+          .eq("barista_id", baristaId)
+          .like("to_location", `${WRITEOFF_SENTINEL}%`);
         return NextResponse.json({ ok: true });
       }
 
@@ -389,6 +479,40 @@ export async function POST(req: NextRequest) {
             );
           if (trRows.length > 0) {
             await db.from("transfers").insert(trRows);
+          }
+        }
+
+        if (
+          Array.isArray(body.generalWriteOffs) &&
+          body.generalWriteOffs.length > 0
+        ) {
+          const gwoRows = body.generalWriteOffs
+            .slice(0, 50)
+            .filter(
+              (g: { items?: unknown[] }) =>
+                Array.isArray(g?.items) && g.items.length > 0
+            )
+            .map(
+              (g: {
+                ts?: number;
+                date?: string;
+                location?: string;
+                reason?: string;
+                items: unknown[];
+              }) => ({
+                barista_id: baristaId,
+                transfer_date:
+                  g.date && /^\d{4}-\d{2}-\d{2}$/.test(g.date)
+                    ? g.date
+                    : new Date(g.ts || Date.now()).toISOString().slice(0, 10),
+                from_location: g.location || "—",
+                to_location: encodeWriteOffTarget(g.reason),
+                items: g.items,
+                created_at: new Date(g.ts || Date.now()).toISOString(),
+              })
+            );
+          if (gwoRows.length > 0) {
+            await db.from("transfers").insert(gwoRows);
           }
         }
 

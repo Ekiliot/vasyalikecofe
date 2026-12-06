@@ -12,6 +12,7 @@ export interface CloudBarista {
   id: string;
   name: string;
   lang: "ru" | "ro";
+  primaryLoc?: string;
   favoriteRecipes: string[];
 }
 
@@ -50,6 +51,15 @@ export interface CloudWriteOff {
   location?: string;
 }
 
+export interface CloudGeneralWriteOff {
+  id: string;
+  ts: number;
+  date?: string;
+  location: string;
+  reason?: string;
+  items: { name: string; qty: string }[];
+}
+
 export interface CloudTransfer {
   id: string;
   ts: number;
@@ -63,7 +73,54 @@ export interface CloudBundle {
   barista: CloudBarista;
   shiftsState: CloudShiftsState;
   writeOffs: CloudWriteOff[];
+  generalWriteOffs: CloudGeneralWriteOff[];
   transfers: CloudTransfer[];
+}
+
+export interface LocalDataSummary {
+  hasData: boolean;
+  shiftsCount: number;
+  writeOffsCount: number;
+  transfersCount: number;
+}
+
+const EMPTY_LOCAL: LocalDataSummary = {
+  hasData: false,
+  shiftsCount: 0,
+  writeOffsCount: 0,
+  transfersCount: 0,
+};
+
+export function getLocalDataSummary(): LocalDataSummary {
+  try {
+    if (localStorage.getItem("like_cloud_imported") === "1") {
+      return EMPTY_LOCAL;
+    }
+    const s = JSON.parse(localStorage.getItem("shifts_v1") || "null");
+    const days = s?.days && typeof s.days === "object" ? Object.values(s.days) : [];
+    const shiftsCount = days.filter(
+      (d) => Boolean((d as { w?: boolean } | null)?.w)
+    ).length;
+
+    const w = JSON.parse(localStorage.getItem("halva_history_v1") || "null");
+    const gw = JSON.parse(
+      localStorage.getItem("general_writeoffs_v1") || "null"
+    );
+    const writeOffsCount =
+      (Array.isArray(w) ? w.length : 0) + (Array.isArray(gw) ? gw.length : 0);
+
+    const tr = JSON.parse(localStorage.getItem("transfers_v1") || "null");
+    const transfersCount = Array.isArray(tr) ? tr.length : 0;
+
+    return {
+      hasData: shiftsCount > 0 || writeOffsCount > 0 || transfersCount > 0,
+      shiftsCount,
+      writeOffsCount,
+      transfersCount,
+    };
+  } catch {
+    return EMPTY_LOCAL;
+  }
 }
 
 interface CloudCtx {
@@ -72,9 +129,13 @@ interface CloudCtx {
   authenticated: boolean;
   bundle: CloudBundle | null;
   hasLocalToImport: boolean;
+  localSummary: LocalDataSummary;
+  justAutoImported: boolean;
   setBundleFromAuth: (bundle: CloudBundle) => void;
   refreshBundle: () => Promise<void>;
-  syncCloud: (payload: Record<string, unknown>) => Promise<Record<string, unknown> | null>;
+  syncCloud: (
+    payload: Record<string, unknown>
+  ) => Promise<Record<string, unknown> | null>;
   importLocalToCloud: () => Promise<boolean>;
   dismissImport: () => void;
   logout: () => Promise<void>;
@@ -86,6 +147,8 @@ const CloudContext = createContext<CloudCtx>({
   authenticated: false,
   bundle: null,
   hasLocalToImport: false,
+  localSummary: EMPTY_LOCAL,
+  justAutoImported: false,
   setBundleFromAuth: () => {},
   refreshBundle: async () => {},
   syncCloud: async () => null,
@@ -94,34 +157,55 @@ const CloudContext = createContext<CloudCtx>({
   logout: async () => {},
 });
 
-function detectLocalData(): boolean {
-  try {
-    if (localStorage.getItem("like_cloud_imported") === "1") return false;
-    const s = JSON.parse(localStorage.getItem("shifts_v1") || "null");
-    const hasShifts = Boolean(s?.days && Object.keys(s.days).length > 0);
-    const w = JSON.parse(localStorage.getItem("halva_history_v1") || "null");
-    const hasWo = Array.isArray(w) && w.length > 0;
-    const tr = JSON.parse(localStorage.getItem("transfers_v1") || "null");
-    const hasTr = Array.isArray(tr) && tr.length > 0;
-    return hasShifts || hasWo || hasTr;
-  } catch {
-    return false;
-  }
-}
-
 export function CloudProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [configured, setConfigured] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [bundle, setBundle] = useState<CloudBundle | null>(null);
+  const [localSummary, setLocalSummary] =
+    useState<LocalDataSummary>(EMPTY_LOCAL);
   const [hasLocalToImport, setHasLocalToImport] = useState(false);
+  const [justAutoImported, setJustAutoImported] = useState(false);
 
-  const checkImportOffer = useCallback((b: CloudBundle) => {
-    const cloudEmpty =
-      Object.keys(b.shiftsState.days).length === 0 &&
-      b.writeOffs.length === 0 &&
-      b.transfers.length === 0;
-    setHasLocalToImport(cloudEmpty && detectLocalData());
+  const performImportRequest = useCallback(async () => {
+    try {
+      const shiftsState = JSON.parse(
+        localStorage.getItem("shifts_v1") || "null"
+      );
+      const writeOffs = JSON.parse(
+        localStorage.getItem("halva_history_v1") || "null"
+      );
+      const generalWriteOffs = JSON.parse(
+        localStorage.getItem("general_writeoffs_v1") || "null"
+      );
+      const transfers = JSON.parse(
+        localStorage.getItem("transfers_v1") || "null"
+      );
+
+      const res = await fetch("/api/barista/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "importLocal",
+          shiftsState,
+          writeOffs,
+          generalWriteOffs,
+          transfers,
+        }),
+      });
+      if (!res.ok) return false;
+      const json = await res.json();
+      if (json && json.ok) {
+        localStorage.setItem("like_cloud_imported", "1");
+        localStorage.removeItem("like_pending_auto_import");
+        setHasLocalToImport(false);
+        setLocalSummary(EMPTY_LOCAL);
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
   }, []);
 
   const refreshBundle = useCallback(async () => {
@@ -138,21 +222,55 @@ export function CloudProvider({ children }: { children: React.ReactNode }) {
           barista: data.barista,
           shiftsState: data.shiftsState,
           writeOffs: data.writeOffs || [],
+          generalWriteOffs: data.generalWriteOffs || [],
           transfers: data.transfers || [],
         };
         setBundle(nextBundle);
         setAuthenticated(true);
-        checkImportOffer(nextBundle);
+
+        const summary = getLocalDataSummary();
+        setLocalSummary(summary);
+        let wantAuto = false;
+        try {
+          wantAuto = localStorage.getItem("like_pending_auto_import") === "1";
+        } catch {
+          // Ignore
+        }
+        if (summary.hasData && wantAuto) {
+          const ok = await performImportRequest();
+          if (ok) {
+            setJustAutoImported(true);
+            setTimeout(() => setJustAutoImported(false), 3800);
+            const r2 = await fetch("/api/barista/auth", { cache: "no-store" });
+            if (r2.ok) {
+              const d2 = await r2.json();
+              if (d2.authenticated && d2.barista) {
+                setBundle({
+                  barista: d2.barista,
+                  shiftsState: d2.shiftsState,
+                  writeOffs: d2.writeOffs || [],
+                  generalWriteOffs: d2.generalWriteOffs || [],
+                  transfers: d2.transfers || [],
+                });
+              }
+            }
+          } else {
+            setHasLocalToImport(true);
+          }
+        } else {
+          setHasLocalToImport(summary.hasData);
+        }
       } else {
         setAuthenticated(false);
         setBundle(null);
+        setLocalSummary(getLocalDataSummary());
       }
     } catch {
       // Offline fallback: stay usable locally
     } finally {
       setLoading(false);
     }
-  }, [checkImportOffer]);
+  }, [performImportRequest]);
 
   useEffect(() => {
     refreshBundle();
@@ -163,9 +281,32 @@ export function CloudProvider({ children }: { children: React.ReactNode }) {
       setConfigured(true);
       setAuthenticated(true);
       setBundle(nextBundle);
-      checkImportOffer(nextBundle);
+
+      const summary = getLocalDataSummary();
+      setLocalSummary(summary);
+
+      let wantAuto = false;
+      try {
+        wantAuto = localStorage.getItem("like_pending_auto_import") === "1";
+      } catch {
+        // Ignore
+      }
+
+      if (summary.hasData && wantAuto) {
+        void performImportRequest().then(async (ok) => {
+          if (ok) {
+            setJustAutoImported(true);
+            setTimeout(() => setJustAutoImported(false), 3800);
+            await refreshBundle();
+          } else {
+            setHasLocalToImport(true);
+          }
+        });
+      } else {
+        setHasLocalToImport(summary.hasData);
+      }
     },
-    [checkImportOffer]
+    [performImportRequest, refreshBundle]
   );
 
   const syncCloud = useCallback(
@@ -187,39 +328,23 @@ export function CloudProvider({ children }: { children: React.ReactNode }) {
   );
 
   const importLocalToCloud = useCallback(async () => {
-    try {
-      const shiftsState = JSON.parse(localStorage.getItem("shifts_v1") || "null");
-      const writeOffs = JSON.parse(
-        localStorage.getItem("halva_history_v1") || "null"
-      );
-      const transfers = JSON.parse(localStorage.getItem("transfers_v1") || "null");
-
-      const res = await syncCloud({
-        action: "importLocal",
-        shiftsState,
-        writeOffs,
-        transfers,
-      });
-
-      if (res && res.ok) {
-        localStorage.setItem("like_cloud_imported", "1");
-        setHasLocalToImport(false);
-        await refreshBundle();
-        return true;
-      }
-      return false;
-    } catch {
-      return false;
+    const ok = await performImportRequest();
+    if (ok) {
+      await refreshBundle();
+      return true;
     }
-  }, [syncCloud, refreshBundle]);
+    return false;
+  }, [performImportRequest, refreshBundle]);
 
   const dismissImport = useCallback(() => {
     try {
       localStorage.setItem("like_cloud_imported", "1");
+      localStorage.removeItem("like_pending_auto_import");
     } catch {
       // Ignore
     }
     setHasLocalToImport(false);
+    setLocalSummary(EMPTY_LOCAL);
   }, []);
 
   const logout = useCallback(async () => {
@@ -241,6 +366,8 @@ export function CloudProvider({ children }: { children: React.ReactNode }) {
         authenticated,
         bundle,
         hasLocalToImport,
+        localSummary,
+        justAutoImported,
         setBundleFromAuth,
         refreshBundle,
         syncCloud,

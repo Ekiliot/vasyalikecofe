@@ -64,6 +64,8 @@ function AppShellInner() {
     configured,
     authenticated,
     hasLocalToImport,
+    localSummary,
+    justAutoImported,
     importLocalToCloud,
     dismissImport,
   } = useCloud();
@@ -133,13 +135,47 @@ function AppShellInner() {
     <main ref={mainRef}>
       <BrandHeader />
 
+      {justAutoImported && (
+        <div className="import-banner ok">
+          <span>
+            ✓{" "}
+            {lang === "ro"
+              ? "Datele locale au fost salvate în cloud!"
+              : "Старые локальные данные сохранены в облаке!"}
+          </span>
+        </div>
+      )}
+
       {hasLocalToImport && (
         <div className="import-banner">
-          <span>
-            {lang === "ro"
-              ? "Ai date locale salvate. Le transferăm în cont?"
-              : "Найдены локальные данные. Перенести в аккаунт?"}
-          </span>
+          <div className="import-info">
+            <b>
+              {lang === "ro"
+                ? "Ai date locale nesalvate"
+                : "Найдены локальные данные"}
+            </b>
+            <small>
+              {[
+                localSummary.shiftsCount > 0
+                  ? lang === "ro"
+                    ? `${localSummary.shiftsCount} ture`
+                    : `${localSummary.shiftsCount} смен`
+                  : "",
+                localSummary.writeOffsCount > 0
+                  ? lang === "ro"
+                    ? `${localSummary.writeOffsCount} casări`
+                    : `${localSummary.writeOffsCount} спис.`
+                  : "",
+                localSummary.transfersCount > 0
+                  ? lang === "ro"
+                    ? `${localSummary.transfersCount} transf.`
+                    : `${localSummary.transfersCount} перем.`
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </small>
+          </div>
           <div className="import-acts">
             <button
               type="button"
@@ -155,8 +191,8 @@ function AppShellInner() {
               {importing
                 ? "…"
                 : lang === "ro"
-                  ? "Transferă"
-                  : "Перенести"}
+                  ? "Salvează"
+                  : "Сохранить"}
             </button>
             <button
               type="button"

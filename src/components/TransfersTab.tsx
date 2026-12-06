@@ -168,7 +168,11 @@ export default function TransfersTab() {
     if (bundle.transfers.length > 0 && bundle.transfers.length <= 4) {
       setHistOpen(true);
     }
-  }, [authenticated, bundle]);
+    if (bundle.barista.primaryLoc && (!fromLoc || autoFrom)) {
+      setFromLoc(bundle.barista.primaryLoc);
+      setAutoFrom(true);
+    }
+  }, [authenticated, bundle, fromLoc, autoFrom]);
 
   useEffect(() => {
     if (!hydrated) return;

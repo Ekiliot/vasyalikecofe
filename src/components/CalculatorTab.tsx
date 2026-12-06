@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import GeneralWriteOffPanel from "./GeneralWriteOffPanel";
 import { useCloud } from "@/lib/cloud";
 import { useI18n } from "@/lib/i18n";
 import { buzz, fmt, parseNum, ymd } from "@/lib/utils";
@@ -22,7 +23,7 @@ interface WriteOffEntry {
   syrup: number;
 }
 
-type CalcMode = "writeoff" | "mix";
+type CalcMode = "writeoff" | "general" | "mix";
 type MixBasis = "halva" | "total";
 type DockTab = "history" | "norms" | "why" | null;
 
@@ -64,7 +65,8 @@ function usePopOnChange(value: string | null) {
 }
 
 export default function CalculatorTab() {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
+  const isRo = lang === "ro";
   const { bundle, authenticated, syncCloud } = useCloud();
   const [mode, setMode] = useState<CalcMode>("writeoff");
   const [mixBasis, setMixBasis] = useState<MixBasis>("halva");
@@ -90,7 +92,11 @@ export default function CalculatorTab() {
       const savedGross = localStorage.getItem("halva_gross");
       if (savedGross) setGross(savedGross.replace(/\D/g, "").slice(0, 3));
       const savedMode = localStorage.getItem("halva_calc_mode");
-      if (savedMode === "writeoff" || savedMode === "mix") {
+      if (
+        savedMode === "writeoff" ||
+        savedMode === "general" ||
+        savedMode === "mix"
+      ) {
         setMode(savedMode);
       }
       const rawHistory = JSON.parse(
@@ -340,14 +346,16 @@ export default function CalculatorTab() {
           { val: "800", sub: t.calc.presetBottle2 },
         ];
 
+  const modeIdx = mode === "writeoff" ? 0 : mode === "general" ? 1 : 2;
+
   return (
     <>
-      <div className="calc-mode-bar" role="tablist">
+      <div className="calc-mode-bar three" role="tablist">
         <span
           className="calc-mode-pill"
           aria-hidden="true"
           style={{
-            transform: mode === "mix" ? "translateX(100%)" : "translateX(0%)",
+            transform: `translateX(${modeIdx * 100}%)`,
           }}
         />
         <button
@@ -360,7 +368,19 @@ export default function CalculatorTab() {
             setMode("writeoff");
           }}
         >
-          {t.calc.modeWriteOff}
+          {isRo ? "Halva" : "Халва"}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          className="calc-mode-btn"
+          aria-selected={mode === "general"}
+          onClick={() => {
+            buzz();
+            setMode("general");
+          }}
+        >
+          {isRo ? "General" : "Обычное"}
         </button>
         <button
           type="button"
@@ -376,7 +396,9 @@ export default function CalculatorTab() {
         </button>
       </div>
 
-      {mode === "writeoff" ? (
+      {mode === "general" ? (
+        <GeneralWriteOffPanel />
+      ) : mode === "writeoff" ? (
         <>
           <section className="lcd">
             <label htmlFor="gross">{t.calc.grossLabel}</label>
@@ -642,7 +664,8 @@ export default function CalculatorTab() {
       )}
 
       {/* Unified Sleek 3-Tab Bottom Dock (История · Нормы · Почему так?) */}
-      <section className="card calc-dock-card">
+      {mode !== "general" && (
+        <section className="card calc-dock-card">
         <div className="calc-dock-nav" role="tablist">
           <button
             type="button"
@@ -910,6 +933,7 @@ export default function CalculatorTab() {
           </div>
         )}
       </section>
+      )}
     </>
   );
 }

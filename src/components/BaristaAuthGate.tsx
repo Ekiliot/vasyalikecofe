@@ -1,8 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useCloud } from "@/lib/cloud";
+import {
+  getLocalDataSummary,
+  LocalDataSummary,
+  useCloud,
+} from "@/lib/cloud";
 import { useI18n } from "@/lib/i18n";
 import { buzz } from "@/lib/utils";
 
@@ -28,8 +32,58 @@ export default function BaristaAuthGate() {
   const [pressedKey, setPressedKey] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingInfo | null>(null);
   const [pendingNote, setPendingNote] = useState("");
+  const [localInfo, setLocalInfo] = useState<LocalDataSummary>({
+    hasData: false,
+    shiftsCount: 0,
+    writeOffsCount: 0,
+    transfersCount: 0,
+  });
+  const nameInpRef = useRef<HTMLInputElement>(null);
 
   const isRo = lang === "ro";
+
+  useEffect(() => {
+    setLocalInfo(getLocalDataSummary());
+  }, []);
+
+  const formatLocalParts = () => {
+    const parts: string[] = [];
+    if (localInfo.shiftsCount > 0) {
+      parts.push(
+        isRo
+          ? `${localInfo.shiftsCount} ture`
+          : `${localInfo.shiftsCount} смен`
+      );
+    }
+    if (localInfo.writeOffsCount > 0) {
+      parts.push(
+        isRo
+          ? `${localInfo.writeOffsCount} casări`
+          : `${localInfo.writeOffsCount} спис.`
+      );
+    }
+    if (localInfo.transfersCount > 0) {
+      parts.push(
+        isRo
+          ? `${localInfo.transfersCount} transf.`
+          : `${localInfo.transfersCount} перем.`
+      );
+    }
+    return parts.join(" · ");
+  };
+
+  const handleStartMigrationSignup = () => {
+    buzz();
+    try {
+      localStorage.setItem("like_pending_auto_import", "1");
+    } catch {
+      // Ignore
+    }
+    setMode("register");
+    setPin("");
+    setError("");
+    setTimeout(() => nameInpRef.current?.focus(), 60);
+  };
 
   const triggerShake = useCallback((msg: string) => {
     setError(msg);
@@ -95,6 +149,13 @@ export default function BaristaAuthGate() {
       const data = await res.json();
 
       if (data.pendingApproval) {
+        if (localInfo.hasData) {
+          try {
+            localStorage.setItem("like_pending_auto_import", "1");
+          } catch {
+            // Ignore
+          }
+        }
         setPending({
           name: data.baristaName || name.trim(),
           pin,
@@ -147,6 +208,7 @@ export default function BaristaAuthGate() {
             barista: data.barista,
             shiftsState: data.shiftsState,
             writeOffs: data.writeOffs || [],
+            generalWriteOffs: data.generalWriteOffs || [],
             transfers: data.transfers || [],
           });
         }, 360);
@@ -178,6 +240,7 @@ export default function BaristaAuthGate() {
             barista: data.barista,
             shiftsState: data.shiftsState,
             writeOffs: data.writeOffs || [],
+            generalWriteOffs: data.generalWriteOffs || [],
             transfers: data.transfers || [],
           });
         }, 340);
@@ -277,6 +340,38 @@ export default function BaristaAuthGate() {
           </button>
         </div>
       </div>
+
+      {!pending && localInfo.hasData && mode === "login" && (
+        <div className="pin-local-card">
+          <div className="pin-local-top">
+            <span className="pin-local-ico" aria-hidden="true">
+              ☁
+            </span>
+            <div className="pin-local-txt">
+              <b>
+                {isRo
+                  ? "Ai date salvate pe telefon"
+                  : "Найдены старые данные на телефоне"}
+              </b>
+              <small>{formatLocalParts()}</small>
+            </div>
+          </div>
+          <p className="pin-local-desc">
+            {isRo
+              ? "Creează un cont ca să le salvezi în cloud și să nu le pierzi."
+              : "Создай аккаунт, чтобы перенести их в облако и не потерять."}
+          </p>
+          <button
+            type="button"
+            className="pin-local-btn"
+            onClick={handleStartMigrationSignup}
+          >
+            {isRo
+              ? "Creează cont și salvează →"
+              : "Создать аккаунт и сохранить →"}
+          </button>
+        </div>
+      )}
 
       {pending ? (
         <section className="card pin-card pin-pending-card">
@@ -393,7 +488,16 @@ export default function BaristaAuthGate() {
 
           {mode === "register" && (
             <div className="pin-name-wrap">
+              {localInfo.hasData && (
+                <div className="pin-local-pill">
+                  ✓{" "}
+                  {isRo
+                    ? `Datele locale (${formatLocalParts()}) se vor salva după confirmare`
+                    : `Данные (${formatLocalParts()}) перенесутся в облако после входа`}
+                </div>
+              )}
               <input
+                ref={nameInpRef}
                 type="text"
                 className="pin-name-inp"
                 maxLength={40}

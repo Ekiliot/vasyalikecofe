@@ -12,6 +12,7 @@ import { buzz, fmt, money, ymd } from "@/lib/utils";
 
 type AdminTab = "cash" | "writeoffs" | "transfers" | "baristas";
 type CashFilter = "all" | "submitted" | "missing";
+type WriteOffKindFilter = "all" | "general" | "halva";
 
 interface District {
   id: string;
@@ -39,6 +40,16 @@ interface AdminWriteOff {
   createdAt: string;
 }
 
+interface AdminGeneralWriteOff {
+  id: string;
+  baristaName: string;
+  date: string;
+  location: string;
+  reason: string;
+  items: { name: string; qty: string }[];
+  createdAt: string;
+}
+
 interface AdminTransfer {
   id: string;
   baristaName: string;
@@ -55,6 +66,9 @@ interface AdminBarista {
   is_active: boolean;
   status?: "active" | "pending" | "disabled";
   last_loc: string | null;
+  primary_loc?: string | null;
+  primary_loc_shifts?: number;
+  total_shifts?: number;
   created_at: string;
 }
 
@@ -63,6 +77,7 @@ interface OverviewPayload {
   adminEmail: string;
   cashByLocation: Record<string, CashSpotInfo>;
   writeOffs: AdminWriteOff[];
+  generalWriteOffs: AdminGeneralWriteOff[];
   transfers: AdminTransfer[];
   baristas: AdminBarista[];
   districts: District[];
@@ -133,6 +148,9 @@ function AdminDashboardInner() {
 
   // Search for write-offs / transfers
   const [searchQ, setSearchQ] = useState("");
+  const [woFilter, setWoFilter] = useState<WriteOffKindFilter>("all");
+  const [baristaScopeOnlyDistrict, setBaristaScopeOnlyDistrict] =
+    useState(false);
 
   // Barista management
   const [newBName, setNewBName] = useState("");
@@ -140,7 +158,10 @@ function AdminDashboardInner() {
   const [bMsg, setBMsg] = useState<{ text: string; kind: "ok" | "err" } | null>(
     null
   );
-  const [bBusyId, setBBusyId] = useState<string | null>(null);
+  const [bBusy, setBBusy] = useState<{
+    id: string;
+    action: "toggle" | "approve" | "reject" | "pin";
+  } | null>(null);
   const [resetTargetId, setResetTargetId] = useState<string | null>(null);
   const [resetPinVal, setResetPinVal] = useState("");
 
@@ -317,7 +338,7 @@ function AdminDashboardInner() {
     copyTimer.current = setTimeout(() => setCopiedMode(null), 1600);
   };
 
-  // Filtered write-offs
+  // Filtered write-offs (Halva + General)
   const scopedSpotSet = useMemo(() => new Set(scopedSpots), [scopedSpots]);
 
   const filteredWriteOffs = useMemo(() => {
@@ -333,6 +354,43 @@ function AdminDashboardInner() {
       return fuzzyScore(searchQ, [w.location, w.baristaName]) !== null;
     });
   }, [data, activeDistrict, scopedSpotSet, searchQ]);
+
+  const filteredGeneralWriteOffs = useMemo(() => {
+    return (data?.generalWriteOffs || []).filter((g) => {
+      if (
+        activeDistrict &&
+        g.location !== "—" &&
+        !scopedSpotSet.has(g.location)
+      ) {
+        return false;
+      }
+      if (!searchQ.trim()) return true;
+      return (
+        fuzzyScore(searchQ, [
+          g.location,
+          g.baristaName,
+          g.reason,
+          ...g.items.map((i) => i.name),
+        ]) !== null
+      );
+    });
+  }, [data, activeDistrict, scopedSpotSet, searchQ]);
+
+  const visibleActiveBaristas = useMemo(() => {
+    if (!activeDistrict || !baristaScopeOnlyDistrict) return activeBaristas;
+    return activeBaristas.filter((b) => {
+      const spot = b.primary_loc || b.last_loc;
+      return Boolean(spot && scopedSpotSet.has(spot));
+    });
+  }, [activeBaristas, activeDistrict, baristaScopeOnlyDistrict, scopedSpotSet]);
+
+  const districtBaristaCount = useMemo(() => {
+    if (!activeDistrict) return activeBaristas.length;
+    return activeBaristas.filter((b) => {
+      const spot = b.primary_loc || b.last_loc;
+      return Boolean(spot && scopedSpotSet.has(spot));
+    }).length;
+  }, [activeBaristas, activeDistrict, scopedSpotSet]);
 
   const totalHalva = filteredWriteOffs.reduce((s, w) => s + w.halva, 0);
   const totalSyrup = filteredWriteOffs.reduce((s, w) => s + w.syrup, 0);
@@ -454,8 +512,8 @@ function AdminDashboardInner() {
   };
 
   const handleApproveBarista = async (b: AdminBarista) => {
-    if (bBusyId) return;
-    setBBusyId(b.id);
+    if (bBusy) return;
+    setBBusy({ id: b.id, action: "approve" });
     setBMsg(null);
     buzz();
     try {
@@ -465,22 +523,33 @@ function AdminDashboardInner() {
         body: JSON.stringify({ action: "approve", id: b.id }),
       });
       if (res.ok) {
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                baristas: prev.baristas.map((x) =>
+                  x.id === b.id
+                    ? { ...x, is_active: true, status: "active" }
+                    : x
+                ),
+              }
+            : prev
+        );
         setBMsg({
           kind: "ok",
           text: isRo
             ? `${b.name} confirmat`
             : `${b.name} — доступ открыт`,
         });
-        await loadOverview(date);
       }
     } finally {
-      setBBusyId(null);
+      setBBusy(null);
     }
   };
 
   const handleRejectBarista = async (b: AdminBarista) => {
-    if (bBusyId) return;
-    setBBusyId(b.id);
+    if (bBusy) return;
+    setBBusy({ id: b.id, action: "reject" });
     setBMsg(null);
     buzz();
     try {
@@ -490,20 +559,28 @@ function AdminDashboardInner() {
         body: JSON.stringify({ action: "reject", id: b.id }),
       });
       if (res.ok) {
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                baristas: prev.baristas.filter((x) => x.id !== b.id),
+              }
+            : prev
+        );
         setBMsg({
           kind: "ok",
           text: isRo
             ? `Cererea lui ${b.name} respinsă`
             : `Заявка ${b.name} отклонена`,
         });
-        await loadOverview(date);
       }
     } finally {
-      setBBusyId(null);
+      setBBusy(null);
     }
   };
 
   const handleResetPin = async (id: string) => {
+    if (bBusy) return;
     if (!/^\d{4,6}$/.test(resetPinVal.trim())) {
       setBMsg({
         kind: "err",
@@ -511,56 +588,80 @@ function AdminDashboardInner() {
       });
       return;
     }
+    setBBusy({ id, action: "pin" });
     buzz();
-    const res = await fetch("/api/admin/baristas", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "resetPin",
-        id,
-        pin: resetPinVal.trim(),
-      }),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      setBMsg({
-        kind: "err",
-        text:
-          json.error === "pin_taken"
-            ? isRo
-              ? "PIN deja ocupat"
-              : "Этот PIN уже занят"
-            : isRo
-              ? "Eroare"
-              : "Ошибка",
+    try {
+      const res = await fetch("/api/admin/baristas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "resetPin",
+          id,
+          pin: resetPinVal.trim(),
+        }),
       });
-      return;
+      const json = await res.json();
+      if (!res.ok) {
+        setBMsg({
+          kind: "err",
+          text:
+            json.error === "pin_taken"
+              ? isRo
+                ? "PIN deja ocupat"
+                : "Этот PIN уже занят"
+              : isRo
+                ? "Eroare"
+                : "Ошибка",
+        });
+        return;
+      }
+      setResetTargetId(null);
+      setResetPinVal("");
+      setBMsg({
+        kind: "ok",
+        text: isRo ? "PIN actualizat" : "PIN обновлён",
+      });
+    } finally {
+      setBBusy(null);
     }
-    setResetTargetId(null);
-    setResetPinVal("");
-    setBMsg({
-      kind: "ok",
-      text: isRo ? "PIN actualizat" : "PIN обновлён",
-    });
   };
 
   const handleToggleActive = async (b: AdminBarista) => {
-    if (bBusyId) return;
-    setBBusyId(b.id);
+    if (bBusy) return;
+    setBBusy({ id: b.id, action: "toggle" });
+    setBMsg(null);
     buzz();
+    const nextActive = !b.is_active;
     try {
-      await fetch("/api/admin/baristas", {
+      const res = await fetch("/api/admin/baristas", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "toggleActive",
           id: b.id,
-          isActive: !b.is_active,
+          isActive: nextActive,
         }),
       });
-      await loadOverview(date);
+      if (res.ok) {
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                baristas: prev.baristas.map((x) =>
+                  x.id === b.id
+                    ? {
+                        ...x,
+                        is_active: nextActive,
+                        status: nextActive ? "active" : "disabled",
+                      }
+                    : x
+                ),
+              }
+            : prev
+        );
+      }
     } finally {
-      setBBusyId(null);
+      setBBusy(null);
     }
   };
 
@@ -1138,10 +1239,10 @@ function AdminDashboardInner() {
             </section>
           )}
 
-          {/* TAB 2: WRITE-OFFS */}
+          {/* TAB 2: WRITE-OFFS (HALVA + GENERAL) */}
           {tab === "writeoffs" && (
             <section className="card adm-panel">
-              <div className="adm-wo-summary">
+              <div className="adm-wo-summary three">
                 <div className="adm-wo-tile halva">
                   <span>{t.calc.partHalva}</span>
                   <b>
@@ -1154,13 +1255,58 @@ function AdminDashboardInner() {
                     {fmt(totalSyrup)} {t.calc.unitG}
                   </b>
                 </div>
+                <div className="adm-wo-tile general">
+                  <span>{isRo ? "Generale" : "Обычные"}</span>
+                  <b>{filteredGeneralWriteOffs.length}</b>
+                </div>
+              </div>
+
+              <div className="adm-seg-filter" style={{ marginTop: 10 }}>
+                {(
+                  [
+                    {
+                      id: "all",
+                      label: `${isRo ? "Toate" : "Все"} (${
+                        filteredGeneralWriteOffs.length +
+                        filteredWriteOffs.length
+                      })`,
+                    },
+                    {
+                      id: "general",
+                      label: `${isRo ? "Generale" : "Обычные"} (${
+                        filteredGeneralWriteOffs.length
+                      })`,
+                    },
+                    {
+                      id: "halva",
+                      label: `${isRo ? "Halva" : "Халва"} (${
+                        filteredWriteOffs.length
+                      })`,
+                    },
+                  ] as { id: WriteOffKindFilter; label: string }[]
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    className={`adm-fbtn${woFilter === f.id ? " active" : ""}`}
+                    aria-pressed={woFilter === f.id}
+                    onClick={() => {
+                      buzz();
+                      setWoFilter(f.id);
+                    }}
+                  >
+                    {f.label}
+                  </button>
+                ))}
               </div>
 
               <div className="search-box">
                 <input
                   type="text"
                   placeholder={
-                    isRo ? "Caută punct sau barista…" : "Поиск точки или баристы…"
+                    isRo
+                      ? "Caută punct, barista sau produs…"
+                      : "Поиск точки, баристы или товара…"
                   }
                   value={searchQ}
                   onChange={(e) => setSearchQ(e.target.value)}
@@ -1177,30 +1323,76 @@ function AdminDashboardInner() {
                 )}
               </div>
 
-              {filteredWriteOffs.length > 0 ? (
-                <div className="calc-hist-cards">
-                  {filteredWriteOffs.map((w) => (
-                    <div key={w.id} className="calc-hcard">
-                      <div className="calc-hcard-left">
-                        <div className="calc-hpills">
-                          <span className="tr-spot-chip from">{w.location}</span>
-                          <span className="ct-pill halva">
-                            {fmt(w.halva)} {t.calc.unitG}
-                          </span>
-                          <span className="ct-pill syrup">
-                            {fmt(w.syrup)} {t.calc.unitG}
+              {/* General Write-Offs */}
+              {(woFilter === "all" || woFilter === "general") &&
+                filteredGeneralWriteOffs.length > 0 && (
+                  <div className="tr-hist-cards">
+                    {filteredGeneralWriteOffs.map((g) => (
+                      <article key={g.id} className="tr-hist-card adm-gwo-card">
+                        <div className="tr-hist-top">
+                          <div className="tr-hist-route">
+                            <span className="tr-spot-chip from">
+                              {g.location}
+                            </span>
+                            {g.reason && (
+                              <span className="gwo-reason-badge">
+                                {g.reason}
+                              </span>
+                            )}
+                          </div>
+                          <span className="adm-tr-time">
+                            {formatTime(g.createdAt)}
                           </span>
                         </div>
-                        <span className="calc-hmeta">
-                          {w.baristaName} · {fmt(w.net)} {t.calc.unitG} (
-                          {fmt(w.preps)} {t.calc.prepsShort}) ·{" "}
-                          {formatTime(w.createdAt)}
-                        </span>
+                        <div className="tr-hist-date">{g.baristaName}</div>
+                        <div className="tr-tags">
+                          {g.items.map((it, i) => (
+                            <span key={i} className="tr-tag">
+                              {it.name}
+                              {it.qty && <b>{it.qty}</b>}
+                            </span>
+                          ))}
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+
+              {/* Halva Write-Offs */}
+              {(woFilter === "all" || woFilter === "halva") &&
+                filteredWriteOffs.length > 0 && (
+                  <div className="calc-hist-cards">
+                    {filteredWriteOffs.map((w) => (
+                      <div key={w.id} className="calc-hcard">
+                        <div className="calc-hcard-left">
+                          <div className="calc-hpills">
+                            <span className="tr-spot-chip from">
+                              {w.location}
+                            </span>
+                            <span className="ct-pill halva">
+                              {fmt(w.halva)} {t.calc.unitG}
+                            </span>
+                            <span className="ct-pill syrup">
+                              {fmt(w.syrup)} {t.calc.unitG}
+                            </span>
+                          </div>
+                          <span className="calc-hmeta">
+                            {w.baristaName} · {fmt(w.net)} {t.calc.unitG} (
+                            {fmt(w.preps)} {t.calc.prepsShort}) ·{" "}
+                            {formatTime(w.createdAt)}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
+                    ))}
+                  </div>
+                )}
+
+              {((woFilter === "all" &&
+                filteredGeneralWriteOffs.length === 0 &&
+                filteredWriteOffs.length === 0) ||
+                (woFilter === "general" &&
+                  filteredGeneralWriteOffs.length === 0) ||
+                (woFilter === "halva" && filteredWriteOffs.length === 0)) && (
                 <p className="empty-msg">
                   {isRo
                     ? "Fără casări în această zi"
@@ -1291,38 +1483,60 @@ function AdminDashboardInner() {
                   </div>
 
                   <div className="adm-b-list">
-                    {pendingBaristas.map((b) => (
-                      <div key={b.id} className="adm-b-row pending">
-                        <div className="adm-b-info">
-                          <b>{b.name}</b>
-                          <small>
-                            {formatCreatedShort(
-                              b.created_at,
-                              t.shifts.monthsShort
-                            )}
-                          </small>
+                    {pendingBaristas.map((b) => {
+                      const rowBusy = bBusy?.id === b.id;
+                      return (
+                        <div
+                          key={b.id}
+                          className={`adm-b-row pending${
+                            rowBusy ? " is-busy" : ""
+                          }`}
+                        >
+                          <div className="adm-b-info">
+                            <b>{b.name}</b>
+                            <small>
+                              {formatCreatedShort(
+                                b.created_at,
+                                t.shifts.monthsShort
+                              )}
+                            </small>
+                          </div>
+                          <div className="adm-b-acts">
+                            <button
+                              type="button"
+                              className="adm-sm-btn approve"
+                              disabled={Boolean(bBusy)}
+                              onClick={() => handleApproveBarista(b)}
+                            >
+                              {rowBusy && bBusy?.action === "approve" ? (
+                                <span className="adm-btn-spin light" />
+                              ) : (
+                                <>✓ {isRo ? "Confirmă" : "Принять"}</>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              className="adm-sm-btn danger"
+                              disabled={Boolean(bBusy)}
+                              aria-label={isRo ? "Respinge" : "Отклонить"}
+                              onClick={() => handleRejectBarista(b)}
+                            >
+                              {rowBusy && bBusy?.action === "reject" ? (
+                                <span className="adm-btn-spin" />
+                              ) : (
+                                "×"
+                              )}
+                            </button>
+                          </div>
+                          {rowBusy && (
+                            <span
+                              className="adm-row-prog"
+                              aria-hidden="true"
+                            />
+                          )}
                         </div>
-                        <div className="adm-b-acts">
-                          <button
-                            type="button"
-                            className="adm-sm-btn approve"
-                            disabled={bBusyId === b.id}
-                            onClick={() => handleApproveBarista(b)}
-                          >
-                            ✓ {isRo ? "Confirmă" : "Принять"}
-                          </button>
-                          <button
-                            type="button"
-                            className="adm-sm-btn danger"
-                            disabled={bBusyId === b.id}
-                            aria-label={isRo ? "Respinge" : "Отклонить"}
-                            onClick={() => handleRejectBarista(b)}
-                          >
-                            ×
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </section>
               )}
@@ -1369,19 +1583,71 @@ function AdminDashboardInner() {
 
                 <div className="adm-sec-head" style={{ marginTop: 18 }}>
                   <h2>{isRo ? "Activi" : "Активные"}</h2>
-                  <span className="adm-sec-cnt">{activeBaristas.length}</span>
+                  <span className="adm-sec-cnt">
+                    {visibleActiveBaristas.length}
+                  </span>
                 </div>
 
-                {activeBaristas.length > 0 ? (
+                {activeDistrict && (
+                  <div
+                    className="adm-seg-filter two"
+                    style={{ marginTop: 8 }}
+                  >
+                    <button
+                      type="button"
+                      className={`adm-fbtn${
+                        !baristaScopeOnlyDistrict ? " active" : ""
+                      }`}
+                      onClick={() => {
+                        buzz();
+                        setBaristaScopeOnlyDistrict(false);
+                      }}
+                    >
+                      {isRo ? "Toți" : "Все"} ({activeBaristas.length})
+                    </button>
+                    <button
+                      type="button"
+                      className={`adm-fbtn${
+                        baristaScopeOnlyDistrict ? " active" : ""
+                      }`}
+                      onClick={() => {
+                        buzz();
+                        setBaristaScopeOnlyDistrict(true);
+                      }}
+                    >
+                      {activeDistrict.name} ({districtBaristaCount})
+                    </button>
+                  </div>
+                )}
+
+                {visibleActiveBaristas.length > 0 ? (
                   <div className="adm-b-list">
-                    {activeBaristas.map((b) => {
+                    {visibleActiveBaristas.map((b) => {
                       const isResetting = resetTargetId === b.id;
+                      const rowBusy = bBusy?.id === b.id;
+                      const mainSpot = b.primary_loc || b.last_loc;
                       return (
-                        <div key={b.id} className="adm-b-card">
+                        <div
+                          key={b.id}
+                          className={`adm-b-card${rowBusy ? " is-busy" : ""}`}
+                        >
                           <div className="adm-b-row">
                             <div className="adm-b-info">
                               <b>{b.name}</b>
-                              <small>{b.last_loc || "—"}</small>
+                              <div className="adm-b-meta">
+                                {mainSpot ? (
+                                  <span className="adm-spot-pill">
+                                    {mainSpot}
+                                    {(b.primary_loc_shifts || 0) > 0 && (
+                                      <em>· {b.primary_loc_shifts}</em>
+                                    )}
+                                  </span>
+                                ) : (
+                                  <small>
+                                    {isRo ? "Fără ture" : "Нет смен"}
+                                  </small>
+                                )}
+                              </div>
                             </div>
                             <div className="adm-b-acts">
                               <button
@@ -1389,6 +1655,7 @@ function AdminDashboardInner() {
                                 className={`adm-sm-btn${
                                   isResetting ? " active" : ""
                                 }`}
+                                disabled={Boolean(bBusy)}
                                 onClick={() => {
                                   buzz();
                                   setResetTargetId(isResetting ? null : b.id);
@@ -1400,10 +1667,16 @@ function AdminDashboardInner() {
                               <button
                                 type="button"
                                 className="adm-sm-btn"
-                                disabled={bBusyId === b.id}
+                                disabled={Boolean(bBusy)}
                                 onClick={() => handleToggleActive(b)}
                               >
-                                {isRo ? "Blochează" : "Выкл"}
+                                {rowBusy && bBusy?.action === "toggle" ? (
+                                  <span className="adm-btn-spin" />
+                                ) : isRo ? (
+                                  "Blochează"
+                                ) : (
+                                  "Выкл"
+                                )}
                               </button>
                             </div>
                           </div>
@@ -1429,18 +1702,33 @@ function AdminDashboardInner() {
                               <button
                                 type="button"
                                 className="adm-sm-btn ok"
+                                disabled={Boolean(bBusy)}
                                 onClick={() => handleResetPin(b.id)}
                               >
-                                {isRo ? "Salvează" : "Сохранить"}
+                                {rowBusy && bBusy?.action === "pin" ? (
+                                  <span className="adm-btn-spin light" />
+                                ) : isRo ? (
+                                  "Salvează"
+                                ) : (
+                                  "Сохранить"
+                                )}
                               </button>
                               <button
                                 type="button"
                                 className="adm-sm-btn"
+                                disabled={Boolean(bBusy)}
                                 onClick={() => setResetTargetId(null)}
                               >
                                 ×
                               </button>
                             </div>
+                          )}
+
+                          {rowBusy && (
+                            <span
+                              className="adm-row-prog"
+                              aria-hidden="true"
+                            />
                           )}
                         </div>
                       );
@@ -1461,24 +1749,45 @@ function AdminDashboardInner() {
                       </span>
                     </div>
                     <div className="adm-b-list">
-                      {disabledBaristas.map((b) => (
-                        <div key={b.id} className="adm-b-row inactive">
-                          <div className="adm-b-info">
-                            <b>{b.name}</b>
-                            <small>{b.last_loc || "—"}</small>
+                      {disabledBaristas.map((b) => {
+                        const rowBusy = bBusy?.id === b.id;
+                        const mainSpot = b.primary_loc || b.last_loc;
+                        return (
+                          <div
+                            key={b.id}
+                            className={`adm-b-row inactive${
+                              rowBusy ? " is-busy" : ""
+                            }`}
+                          >
+                            <div className="adm-b-info">
+                              <b>{b.name}</b>
+                              <small>{mainSpot || "—"}</small>
+                            </div>
+                            <div className="adm-b-acts">
+                              <button
+                                type="button"
+                                className="adm-sm-btn approve"
+                                disabled={Boolean(bBusy)}
+                                onClick={() => handleToggleActive(b)}
+                              >
+                                {rowBusy && bBusy?.action === "toggle" ? (
+                                  <span className="adm-btn-spin light" />
+                                ) : isRo ? (
+                                  "Activează"
+                                ) : (
+                                  "Вкл"
+                                )}
+                              </button>
+                            </div>
+                            {rowBusy && (
+                              <span
+                                className="adm-row-prog"
+                                aria-hidden="true"
+                              />
+                            )}
                           </div>
-                          <div className="adm-b-acts">
-                            <button
-                              type="button"
-                              className="adm-sm-btn approve"
-                              disabled={bBusyId === b.id}
-                              onClick={() => handleToggleActive(b)}
-                            >
-                              {isRo ? "Activează" : "Вкл"}
-                            </button>
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </>
                 )}

@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminUser } from "@/lib/supabase/server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase/admin";
+import {
+  computePrimarySpot,
+  decodeWriteOffReason,
+  isGeneralWriteOffTarget,
+} from "@/lib/primarySpot";
 
 function yesterdayYmd(): string {
   const d = new Date();
@@ -35,6 +40,7 @@ export async function GET(req: NextRequest) {
 
     const [
       baristasRes,
+      allShiftsLocRes,
       cashRes,
       shiftsRes,
       writeOffsRes,
@@ -45,6 +51,10 @@ export async function GET(req: NextRequest) {
         .from("baristas")
         .select("id, name, is_active, last_loc, created_at")
         .order("name", { ascending: true }),
+      db
+        .from("shifts")
+        .select("barista_id, location, shift_date")
+        .not("location", "is", null),
       db
         .from("daily_cash")
         .select("location, entries, updated_by, updated_at")
@@ -76,6 +86,16 @@ export async function GET(req: NextRequest) {
     ]);
 
     const rawBaristas = baristasRes.data || [];
+    const shiftsByBarista = new Map<
+      string,
+      { location: string | null; shift_date: string }[]
+    >();
+    for (const s of allShiftsLocRes.data || []) {
+      const list = shiftsByBarista.get(s.barista_id);
+      if (list) list.push(s);
+      else shiftsByBarista.set(s.barista_id, [s]);
+    }
+
     const inactiveIds = rawBaristas
       .filter((b) => !b.is_active)
       .map((b) => b.id);
@@ -92,14 +112,21 @@ export async function GET(req: NextRequest) {
       for (const r of trHist.data || []) activeHistorySet.add(r.barista_id);
     }
 
-    const baristas = rawBaristas.map((b) => ({
-      ...b,
-      status: b.is_active
-        ? ("active" as const)
-        : b.last_loc || activeHistorySet.has(b.id)
-          ? ("disabled" as const)
-          : ("pending" as const),
-    }));
+    const baristas = rawBaristas.map((b) => {
+      const bShifts = shiftsByBarista.get(b.id) || [];
+      const primary = computePrimarySpot(bShifts, b.last_loc);
+      return {
+        ...b,
+        primary_loc: primary.location,
+        primary_loc_shifts: primary.shiftsAtSpot,
+        total_shifts: primary.totalShifts,
+        status: b.is_active
+          ? ("active" as const)
+          : b.last_loc || activeHistorySet.has(b.id)
+            ? ("disabled" as const)
+            : ("pending" as const),
+      };
+    });
 
     const baristaNameById = new Map<string, string>();
     for (const b of baristas) {
@@ -153,21 +180,38 @@ export async function GET(req: NextRequest) {
       createdAt: w.created_at,
     }));
 
-    const transfers = (transfersRes.data || []).map((t) => ({
-      id: t.id,
-      baristaName: baristaNameById.get(t.barista_id) || "—",
-      date: t.transfer_date,
-      from: t.from_location,
-      to: t.to_location,
-      items: Array.isArray(t.items) ? t.items : [],
-      createdAt: t.created_at,
-    }));
+    const rawTransfers = transfersRes.data || [];
+
+    const transfers = rawTransfers
+      .filter((t) => !isGeneralWriteOffTarget(t.to_location))
+      .map((t) => ({
+        id: t.id,
+        baristaName: baristaNameById.get(t.barista_id) || "—",
+        date: t.transfer_date,
+        from: t.from_location,
+        to: t.to_location,
+        items: Array.isArray(t.items) ? t.items : [],
+        createdAt: t.created_at,
+      }));
+
+    const generalWriteOffs = rawTransfers
+      .filter((t) => isGeneralWriteOffTarget(t.to_location))
+      .map((t) => ({
+        id: t.id,
+        baristaName: baristaNameById.get(t.barista_id) || "—",
+        date: t.transfer_date,
+        location: t.from_location || "—",
+        reason: decodeWriteOffReason(t.to_location),
+        items: Array.isArray(t.items) ? t.items : [],
+        createdAt: t.created_at,
+      }));
 
     return NextResponse.json({
       date,
       adminEmail: admin.email || "",
       cashByLocation,
       writeOffs,
+      generalWriteOffs,
       transfers,
       baristas,
       districts: districtsRes.data || [],
